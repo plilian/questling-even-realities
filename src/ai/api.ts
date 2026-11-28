@@ -26,6 +26,7 @@ export interface ServerStatus {
   calendar: { configured: boolean }
   tasks: { todoist: boolean; notion: boolean; google_tasks: boolean }
   messages: { gmail: boolean; slack: boolean; telegram: boolean; github: boolean }
+  connect: { telegramSharedBot: boolean; githubSignIn: boolean }
   access: { codeRequired: boolean }
 }
 
@@ -35,6 +36,7 @@ export const OFFLINE_STATUS: ServerStatus = {
   calendar: { configured: false },
   tasks: { todoist: false, notion: false, google_tasks: false },
   messages: { gmail: false, slack: false, telegram: false, github: false },
+  connect: { telegramSharedBot: false, githubSignIn: false },
   access: { codeRequired: false },
 }
 
@@ -53,7 +55,7 @@ export class ApiClient {
       const ai = { ...OFFLINE_STATUS.ai, ...b.ai }
       if (ai.configured && !ai.providers.length && ai.model) ai.providers = [{ id: 'gemini', model: ai.model, voice: 'native' }]
       if (ai.configured && !ai.default) ai.default = ai.providers[0]?.id ?? 'gemini'
-      return { reachable: true, ai, calendar: b.calendar ?? OFFLINE_STATUS.calendar, tasks: { ...OFFLINE_STATUS.tasks, ...b.tasks }, messages: { ...OFFLINE_STATUS.messages, ...b.messages }, access: b.access ?? OFFLINE_STATUS.access }
+      return { reachable: true, ai, calendar: b.calendar ?? OFFLINE_STATUS.calendar, tasks: { ...OFFLINE_STATUS.tasks, ...b.tasks }, messages: { ...OFFLINE_STATUS.messages, ...b.messages }, connect: { ...OFFLINE_STATUS.connect, ...b.connect }, access: b.access ?? OFFLINE_STATUS.access }
     } catch {
       return OFFLINE_STATUS
     }

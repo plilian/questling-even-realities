@@ -19,7 +19,7 @@ What costs money, and what people will pay for, is the **service around the app*
 
 1. **AI work.** Every briefing, inbox triage, reply draft, notes answer, channel digest and voice transcription is a paid model call.
 2. **A hosted server people don't have to build.** Connecting Gmail, Calendar, Slack and Notion needs registered OAuth apps (Gmail's read scope needs Google's verification for public use), an always-on HTTPS server and maintenance. Almost no one wants to set that up themselves.
-3. **Convenience:** one-tap setup, a shared Questling Telegram bot instead of creating your own, updates and new companions.
+3. **Convenience:** one-tap setup (the shared Questling Telegram bot and Sign in with GitHub are already built), updates and new companions.
 
 So Questling sells the **service, not the data**. The free, open-source app stays fully usable by anyone who runs their own server with their own AI key.
 

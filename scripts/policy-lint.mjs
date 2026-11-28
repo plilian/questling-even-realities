@@ -6,9 +6,21 @@
  *  3. No dangerouslySetInnerHTML / eval in the client.
  *  4. No AI/tool path can enable adult mode: enableAdultMode is only called from the consent dialog.
  *  5. Built bundle (if present) contains no secret-looking values from .env.
+ *  6. No key or token in any file of the repository (tracked and new files, .env excluded).
  */
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { execSync } from 'node:child_process'
+
+const KEY_PATTERNS = [
+  [/AIza[0-9A-Za-z_-]{30,}/, 'looks like a Google API key'],
+  [/\bAQ\.Ab[0-9A-Za-z_-]{30,}/, 'looks like a Google AI Studio auth key (AQ.…)'],
+  [/GOCSPX-[0-9A-Za-z_-]{10,}/, 'looks like a Google OAuth client secret'],
+  [/sk-(proj-|ant-|or-)?[0-9A-Za-z_-]{24,}/, 'looks like an OpenAI/Anthropic/OpenRouter key'],
+  [/xox[abposr]-[0-9A-Za-z-]{10,}/, 'looks like a Slack token'],
+  [/gh[po]_[0-9A-Za-z]{36}/, 'looks like a GitHub token'],
+  [/\b\d{8,10}:AA[0-9A-Za-z_-]{30,}/, 'looks like a Telegram bot token'],
+]
 
 const errors = []
 function walk(dir, out = []) {
@@ -42,11 +54,25 @@ if (existsSync('dist')) {
   for (const f of walk('dist')) {
     const s = readFileSync(f, 'utf8')
     for (const v of secrets) if (s.includes(v)) errors.push(`${f}: contains a value from .env`)
-    if (/AIza[0-9A-Za-z_-]{30,}/.test(s)) errors.push(`${f}: looks like a Google API key`)
-    if (/GOCSPX-[0-9A-Za-z_-]{10,}/.test(s)) errors.push(`${f}: looks like a Google OAuth client secret`)
-    if (/sk-(proj-|ant-|or-)?[0-9A-Za-z_-]{24,}/.test(s)) errors.push(`${f}: looks like an OpenAI/Anthropic/OpenRouter key`)
-    if (/xox[abposr]-[0-9A-Za-z-]{10,}/.test(s)) errors.push(`${f}: looks like a Slack token`)
+    for (const [re, what] of KEY_PATTERNS) if (re.test(s)) errors.push(`${f}: ${what}`)
   }
+}
+// 6. keys and tokens anywhere in the repository (tracked + untracked-but-not-ignored files)
+let repoFiles = []
+try {
+  repoFiles = execSync('git ls-files --cached --others --exclude-standard', { encoding: 'utf8' }).split('\n').filter(Boolean)
+} catch {
+  /* not a git checkout */
+}
+for (const f of repoFiles) {
+  if (/\.(png|jpe?g|gif|webp|mp4|woff2?|ehpk|ico|wav|onnx|bin)$/i.test(f) || f === '.env' || f.startsWith('node_modules/')) continue
+  let s = ''
+  try {
+    s = readFileSync(f, 'utf8')
+  } catch {
+    continue
+  }
+  for (const [re, what] of KEY_PATTERNS) if (re.test(s)) errors.push(`${f}: ${what}`)
 }
 if (errors.length) {
   console.error('policy-lint failed:\n' + errors.map((e) => ' - ' + e).join('\n'))

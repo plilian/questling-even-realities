@@ -19,6 +19,10 @@
 - Ask a question and get the answer from the Notion pages you share, naming the page: typed on the phone, tap-only suggested questions or voice on the glasses, and *Notes for this* in meeting prep.
 - A digest of the Telegram channels and groups your bot can read: one line per channel.
 
+**Easier connecting**
+- Shared Questling bot for Telegram: tap Start, with no bot to create and no token to paste.
+- Sign in with GitHub (OAuth app, notifications scope only), with token pasting kept as a fallback.
+
 **Integrations (stateless server, tokens in memory only)**
 - Google Calendar read/write (focus blocks, reschedule) with exact confirmation and read-back verification.
 - Gmail (metadata + send), Slack (mentions + thread replies), Telegram (your own bot, Business mode, `/quest` capture), GitHub notifications (mark as read).

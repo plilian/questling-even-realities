@@ -19,10 +19,10 @@ import {
   startLink,
   updateEvent,
 } from './google'
-import { githubPage, linkPage, resultPage, telegramPage } from './pages'
+import { githubPage, linkPage, resultPage, telegramPage, telegramSharedPage } from './pages'
 import { GITHUB_TOKEN_RE, inspectGithubToken } from './github'
 import { CompleteTaskSchema, NotesSearchSchema, searchNotes, completeDirectLink, completeTask, disconnectTasks, getTaskSession, handleTaskCallback, isTaskCode, linkProviderForCode, listTasks, messageProvidersConfigured, pollTaskLink, providerForState, requireKind, startTaskLink, taskAuthorizeUrl, taskProvidersConfigured } from './tasks'
-import { inspectBot, TELEGRAM_TOKEN_RE } from './telegram'
+import { inspectBot, sharedBot, telegramSharedTick, TELEGRAM_TOKEN_RE } from './telegram'
 import { MarkReadSchema, ReplySchema, listInbox, markMessageRead, messageDigest, replyToMessage } from './messages'
 import { MESSAGE_PROVIDER_IDS } from '../src/shared/messages'
 import { TASK_PROVIDER_IDS } from '../src/shared/tasks'
@@ -145,6 +145,8 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
         calendar: { configured: calendarConfigured(cfg) },
         tasks: taskProvidersConfigured(cfg),
         messages: messageProvidersConfigured(cfg),
+        /** how users connect: one tap on Start (shared bot) and Sign in with GitHub (OAuth app) */
+        connect: { telegramSharedBot: !!cfg.telegram.sharedToken, githubSignIn: !!(cfg.github.clientId && cfg.github.clientSecret) },
         access: { codeRequired: cfg.accessCodes.length > 0 || cfg.production },
       })
     }
@@ -173,8 +175,15 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
     if (req.method === 'GET' && (path === '/api/auth/start' || path === '/api/auth/google/start')) {
       // one link page for every integration: the user code decides which provider's consent screen opens
       const code = url.searchParams.get('code') ?? ''
-      if (linkProviderForCode(code) === 'telegram') return htmlPage(res, 200, telegramPage(normalizeCode(code)))
-      if (linkProviderForCode(code) === 'github') return htmlPage(res, 200, githubPage(normalizeCode(code)))
+      if (linkProviderForCode(code) === 'telegram') {
+        // shared Questling bot: one tap on Start; otherwise the user's own bot token
+        if (cfg.telegram.sharedToken) {
+          const bot = await sharedBot(cfg)
+          return htmlPage(res, 200, telegramSharedPage(normalizeCode(code), bot.username))
+        }
+        return htmlPage(res, 200, telegramPage(normalizeCode(code)))
+      }
+      if (linkProviderForCode(code) === 'github' && !(cfg.github.clientId && cfg.github.clientSecret)) return htmlPage(res, 200, githubPage(normalizeCode(code)))
       const target = isTaskCode(code) ? taskAuthorizeUrl(cfg, code) : authorizeUrl(cfg, code)
       res.statusCode = 302
       res.setHeader('location', target)
@@ -223,7 +232,7 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
         return htmlPage(res, 400, githubPage(normalizeCode(code), msg))
       }
     }
-    const cb = path.match(/^\/api\/auth\/(todoist|notion|slack)\/callback$/)
+    const cb = path.match(/^\/api\/auth\/(todoist|notion|slack|github)\/callback$/)
     if (req.method === 'GET' && cb) {
       return htmlResult(res, await handleTaskCallback(cfg, cb[1] as 'todoist' | 'notion' | 'slack', url.searchParams))
     }
@@ -295,6 +304,8 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
     }
     if (req.method === 'POST' && (path === '/api/tasks/link/poll' || path === '/api/connect/poll')) {
       const b = PollReq.parse(await readJson(req, 1024))
+      // shared Telegram bot: pick up “/start <code>” while the app waits
+      if (cfg.telegram.sharedToken) await telegramSharedTick(cfg).catch(() => undefined)
       return json(res, 200, { ok: true, ...pollTaskLink(b.linkId, b.pollSecret) })
     }
     const taskHandle = (req.headers['x-lq-tasks'] ?? req.headers['x-lq-link']) as string | undefined

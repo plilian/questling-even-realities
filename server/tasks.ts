@@ -5,7 +5,8 @@ import { GMAIL_METADATA_SCOPE, GMAIL_SEND_SCOPE, GOOGLE_TASKS_SCOPE, type Server
 import { HttpError, randomId } from './security'
 import { parseDue, type ExternalTask, type TaskProviderId, type TaskSource } from '../src/shared/tasks'
 import type { InboxItem, MessageProviderId } from '../src/shared/messages'
-import type { TelegramState } from './telegram'
+import { inspectGithubToken } from './github'
+import { registerSharedTelegram, unregisterSharedTelegram, type TelegramState } from './telegram'
 
 /** Every account Questling can link through the shared /link page besides Calendar. */
 export type LinkProviderId = TaskProviderId | MessageProviderId
@@ -37,7 +38,7 @@ interface Link {
   state: string | null
   verifier: string | null
   stateUsed: boolean
-  token: { accessToken: string; expiresAt: number; label: string; canSend: boolean; userId?: string; botUsername?: string } | null
+  token: { accessToken: string; expiresAt: number; label: string; canSend: boolean; userId?: string; botUsername?: string; ownerId?: number } | null
   error: string | null
 }
 
@@ -206,6 +207,16 @@ export function taskAuthorizeUrl(cfg: ServerConfig, rawCode: string, now = Date.
     u.searchParams.set('state', link.state)
     return u.toString()
   }
+  if (link.provider === 'github') {
+    // OAuth app: only the notifications scope (read notifications, mark them read)
+    const u = new URL(cfg.github.authUrl)
+    u.searchParams.set('client_id', cfg.github.clientId!)
+    u.searchParams.set('redirect_uri', redirectUri(cfg, 'github'))
+    u.searchParams.set('scope', 'notifications')
+    u.searchParams.set('state', link.state)
+    u.searchParams.set('allow_signup', 'false')
+    return u.toString()
+  }
   if (link.provider === 'todoist') {
     const u = new URL(cfg.todoist.authUrl)
     u.searchParams.set('client_id', cfg.todoist.clientId!)
@@ -224,6 +235,7 @@ export function taskAuthorizeUrl(cfg: ServerConfig, rawCode: string, now = Date.
 }
 
 const GoogleToken = z.object({ access_token: z.string().min(10), expires_in: z.number().int().positive(), scope: z.string().default('') })
+const GithubToken = z.object({ access_token: z.string().min(10), scope: z.string().default(''), token_type: z.string().optional() })
 const TodoistToken = z.object({ access_token: z.string().min(10), token_type: z.string().optional() })
 const NotionToken = z.object({ access_token: z.string().min(10), expires_in: z.number().int().positive().optional(), workspace_name: z.string().nullish() })
 
@@ -286,6 +298,17 @@ export async function handleTaskCallback(cfg: ServerConfig, provider: LinkProvid
       canSend: scopes.includes('chat:write'),
       userId: t.data.authed_user.id,
     }
+  } else if (provider === 'github') {
+    const r = await postForm(cfg.github.tokenUrl, new URLSearchParams({ client_id: cfg.github.clientId!, client_secret: cfg.github.clientSecret!, code, redirect_uri: redirectUri(cfg, 'github') }), { accept: 'application/json' })
+    const t = GithubToken.safeParse(r.json)
+    if (!r.ok || !t.success) return fail(link, 'GitHub did not accept the authorization. Please try again.')
+    if (!t.data.scope.split(/[ ,]/).some((x) => x === 'notifications' || x === 'repo')) return fail(link, 'GitHub notifications permission was not granted, so nothing was connected.')
+    try {
+      const me = await inspectGithubToken(cfg, t.data.access_token)
+      link.token = { accessToken: t.data.access_token, expiresAt: cap(SESSION_MAX_MS), label: `GitHub · @${me.login}`, canSend: false }
+    } catch {
+      return fail(link, 'GitHub did not accept the authorization. Please try again.')
+    }
   } else if (provider === 'todoist') {
     const r = await postForm(cfg.todoist.tokenUrl, new URLSearchParams({ client_id: cfg.todoist.clientId!, client_secret: cfg.todoist.clientSecret!, code }))
     const t = TodoistToken.safeParse(r.json)
@@ -342,8 +365,10 @@ export function pollTaskLink(linkId: string, pollSecret: string, now = Date.now(
     userId: link.token.userId,
     sent: new Map(),
     names: new Map(),
-    ...(link.provider === 'telegram' ? { telegram: { botId: Number(link.token.userId), botUsername: link.token.botUsername ?? 'bot', offset: 0, items: new Map(), connections: new Map() } } : {}),
+    ...(link.provider === 'telegram' ? { telegram: { botId: Number(link.token.userId), botUsername: link.token.botUsername ?? 'bot', offset: 0, items: new Map(), connections: new Map(), ...(link.token.ownerId ? { ownerId: link.token.ownerId, pending: [] } : {}) } } : {}),
   })
+  const created = sessions.get(handle)!
+  if (created.telegram?.ownerId) registerSharedTelegram(created.telegram)
   links.delete(linkId)
   codes.delete(link.userCode)
   return { status: 'connected', sessionHandle: handle, expiresAt: link.token.expiresAt, provider: link.provider, label: link.token.label, canSend: link.token.canSend }
@@ -364,8 +389,14 @@ export async function disconnectTasks(cfg: ServerConfig, handle: string | undefi
   if (!s) return { revoked: false }
   sessions.delete(s.handle)
   // Telegram: the token is the user's own bot; Questling forgets it (revoke it in @BotFather → /revoke if wanted)
-  if (s.provider === 'telegram' || s.provider === 'github') return { revoked: false }
+  if (s.provider === 'telegram' && s.telegram?.ownerId) unregisterSharedTelegram(s.telegram)
+  if (s.provider === 'telegram' || (s.provider === 'github' && !(cfg.github.clientId && s.accessToken.startsWith('gho_')))) return { revoked: false }
   try {
+    if (s.provider === 'github') {
+      // OAuth app token: revoke it (DELETE /applications/{client_id}/token)
+      const r = await fetch(`${cfg.github.apiBase}/applications/${encodeURIComponent(cfg.github.clientId!)}/token`, { method: 'DELETE', headers: { authorization: basic(cfg.github.clientId!, cfg.github.clientSecret!), accept: 'application/vnd.github+json', 'content-type': 'application/json' }, body: JSON.stringify({ access_token: s.accessToken }), signal: AbortSignal.timeout(8000) })
+      return { revoked: r.status === 204 }
+    }
     if (s.provider === 'slack') {
       const r = await fetch(`${cfg.slack.apiBase}/auth.revoke`, { method: 'POST', headers: { authorization: `Bearer ${s.accessToken}`, 'content-type': 'application/x-www-form-urlencoded' }, body: '', signal: AbortSignal.timeout(8000) })
       const b = (await r.json().catch(() => null)) as { ok?: boolean } | null

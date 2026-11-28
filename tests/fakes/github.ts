@@ -11,7 +11,21 @@ export class FakeGitHub {
   ignoreWrites = false
   threads: Array<{ id: string; unread: boolean; reason: string; updated_at: string; subject: { title: string; type: string }; repository: { full_name: string } }> = []
   calls: string[] = []
+  /** OAuth app (“Sign in with GitHub”) */
+  codes = new Set<string>()
+  oauthTokens = new Set<string>()
+  revoked: string[] = []
+  grantScope = 'notifications'
+  issueCode() {
+    const c = `ghc-${Math.random().toString(36).slice(2)}`
+    this.codes.add(c)
+    return c
+  }
   reset() {
+    this.codes.clear()
+    this.oauthTokens.clear()
+    this.revoked = []
+    this.grantScope = 'notifications'
     this.scopes = 'notifications'
     this.ignoreWrites = false
     this.calls = []
@@ -30,7 +44,36 @@ export class FakeGitHub {
         res.end(j === undefined ? '' : JSON.stringify(j))
       }
       this.calls.push(`${req.method} ${req.url}`)
-      if (req.headers.authorization !== `Bearer ${FAKE_GH_TOKEN}`) return send(401, { message: 'Bad credentials' })
+      const basicOk = req.headers.authorization === `Basic ${Buffer.from('gh-client:gh-secret').toString('base64')}`
+      if (req.url === '/login/oauth/access_token' && req.method === 'POST') {
+        let raw = ''
+        req.on('data', (c) => (raw += c))
+        req.on('end', () => {
+          const p = new URLSearchParams(raw)
+          if (p.get('client_id') !== 'gh-client' || p.get('client_secret') !== 'gh-secret') return send(200, { error: 'incorrect_client_credentials' })
+          if (!this.codes.delete(p.get('code') ?? '')) return send(200, { error: 'bad_verification_code' })
+          if (p.get('redirect_uri') !== 'http://app.test/api/auth/github/callback') return send(200, { error: 'redirect_uri_mismatch' })
+          const t = ['gho', `${Math.random().toString(36).slice(2)}${'x'.repeat(30)}`].join('_')
+          this.oauthTokens.add(t)
+          send(200, { access_token: t, scope: this.grantScope, token_type: 'bearer' })
+        })
+        return
+      }
+      const del = (req.url ?? '').match(/^\/applications\/gh-client\/token$/)
+      if (del && req.method === 'DELETE') {
+        if (!basicOk) return send(401, { message: 'Requires authentication' })
+        let raw = ''
+        req.on('data', (c) => (raw += c))
+        req.on('end', () => {
+          const t = JSON.parse(raw || '{}').access_token as string
+          if (!this.oauthTokens.delete(t)) return send(404, { message: 'Not Found' })
+          this.revoked.push(t)
+          send(204)
+        })
+        return
+      }
+      const bearer = String(req.headers.authorization ?? '').replace(/^Bearer /, '')
+      if (bearer !== FAKE_GH_TOKEN && !this.oauthTokens.has(bearer)) return send(401, { message: 'Bad credentials' })
       if (req.headers['x-github-api-version'] !== '2026-03-10') return send(400, { message: 'bad version' })
       const url = req.url ?? ''
       if (url === '/user') return send(200, { login: 'octo-tester', id: 1 }, { 'x-oauth-scopes': this.scopes })

@@ -54,6 +54,10 @@ export class FakeTelegram {
     })
     return id
   }
+  /** someone added the bot to a channel or group (Bot API: `my_chat_member`) */
+  addedToChat(m: { chatId: number; type: 'channel' | 'group' | 'supergroup'; title: string; byUserId: number; status?: string }) {
+    this.push({ my_chat_member: { chat: { id: m.chatId, type: m.type, title: m.title }, from: { id: m.byUserId, is_bot: false, first_name: 'Adder' }, date: Math.floor(Date.now() / 1000), old_chat_member: { status: 'left', user: { id: this.botId, is_bot: true, first_name: 'Bot' } }, new_chat_member: { status: m.status ?? 'administrator', user: { id: this.botId, is_bot: true, first_name: 'Bot' } } } })
+  }
   /** a post in a channel where the bot is an admin (Bot API: `channel_post`, no `from`) */
   channelPost(m: { chatId: number; title: string; text: string; ageSec?: number }) {
     const id = this.nextMsg++

@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { ServerConfig } from './config'
 import { HttpError } from './security'
-import type { TaskSession } from './tasks'
+import { completeDirectLink, type TaskSession } from './tasks'
 import type { Capture, InboxItem } from '../src/shared/messages'
 import type { DigestChannel } from '../src/shared/notes'
 
@@ -28,6 +28,8 @@ const BUFFER_MAX = 50
 const KEEP_MS = 3 * 86400_000
 const BUSINESS_REPLY_WINDOW_MS = 24 * 3600_000
 const ALLOWED_UPDATES = ['message', 'channel_post', 'business_connection', 'business_message']
+/** the shared bot also needs to know who added it to a channel or group */
+const SHARED_UPDATES = [...ALLOWED_UPDATES, 'my_chat_member']
 /** channel digest: channels where the bot is an admin, groups it is in — memory only, bounded */
 const FEED_CHATS = 20
 const FEED_POSTS = 30
@@ -52,6 +54,9 @@ export interface TelegramState {
   connections: Map<string, TgConnection>
   /** “/quest …” notes sent to the bot, kept until the app acknowledges them */
   captures?: Map<string, Capture>
+  /** shared Questling bot: the Telegram user this session belongs to, and their routed updates */
+  ownerId?: number
+  pending?: unknown[]
   /** recent posts of channels and groups the bot can read, for the digest */
   feed?: Map<number, { title: string; kind: 'channel' | 'group'; posts: Array<{ id: number; text: string; at: number }> }>
 }
@@ -84,6 +89,7 @@ const TgBusinessConnection = z
   })
   .passthrough()
 const TgUpdate = z.object({ update_id: z.number(), message: TgMessage.optional(), channel_post: TgMessage.optional(), business_message: TgMessage.optional(), business_connection: TgBusinessConnection.optional() }).passthrough()
+const TgMyChatMember = z.object({ chat: TgChat, from: TgUser, new_chat_member: z.object({ status: z.string() }).passthrough() }).passthrough()
 const TgEnvelope = z.object({ ok: z.boolean(), result: z.unknown().optional(), error_code: z.number().optional(), description: z.string().optional() })
 
 function clip(s: string, n: number) {
@@ -194,8 +200,16 @@ function addToFeed(st: TelegramState, m: TgMessageT, kind: 'channel' | 'group', 
 
 /** Pulls new updates from Telegram into the in-memory buffers (inbox, captures, digest feed). */
 async function pull(cfg: ServerConfig, s: TaskSession, st: TelegramState, now: number) {
-  const raw = await tgCall(cfg, s.accessToken, 'getUpdates', { offset: st.offset, timeout: 0, limit: 100, allowed_updates: ALLOWED_UPDATES })
-  const updates = z.array(z.unknown()).catch([]).parse(raw)
+  let updates: unknown[]
+  if (st.ownerId) {
+    // shared bot: one poller for everyone, updates routed to their owner's session
+    await telegramSharedTick(cfg, now)
+    updates = st.pending ?? []
+    st.pending = []
+  } else {
+    const raw = await tgCall(cfg, s.accessToken, 'getUpdates', { offset: st.offset, timeout: 0, limit: 100, allowed_updates: ALLOWED_UPDATES })
+    updates = z.array(z.unknown()).catch([]).parse(raw)
+  }
   for (const u0 of updates) {
     const u = TgUpdate.safeParse(u0)
     if (!u.success) continue
@@ -235,6 +249,8 @@ async function pull(cfg: ServerConfig, s: TaskSession, st: TelegramState, now: n
         if (st.captures.size < 20) st.captures.set(`${m.chat.id}:${m.message_id}`, { id: `${m.chat.id}:${m.message_id}`, text: clip(cap[3]!, 200), from: name(m.from), at: m.date * 1000 })
         continue
       }
+      // shared bot: your own DMs to it are only for /quest capture
+      if (isPrivate && st.ownerId) continue
       if (!isPrivate) addToFeed(st, m, 'group', now)
       if (!isPrivate && !mentionsBot(st, m)) continue
       const it = toItem(st, m, null, now)
@@ -301,4 +317,85 @@ export async function telegramDigest(cfg: ServerConfig, s: TaskSession, now = Da
   return [...(st.feed?.entries() ?? [])]
     .sort((a, b) => (b[1].posts[0]?.at ?? 0) - (a[1].posts[0]?.at ?? 0))
     .map(([id, c]) => ({ id: String(id), title: c.title, kind: c.kind, posts: c.posts.slice(0, 10).map((p) => ({ text: p.text, at: p.at })) }))
+}
+
+// ---------------------------------------------------------------- shared Questling bot (TELEGRAM_BOT_TOKEN)
+/*
+ * One bot run by the server. A user connects by opening t.me/<bot>?start=<link code> and pressing Start;
+ * the bot then routes updates to that user's session only: their DMs (/quest), their Business chats,
+ * and channels/groups they added the bot to. Everything stays in memory; updates for people without
+ * an active session are dropped.
+ */
+interface Hub {
+  botId: number
+  botUsername: string
+  offset: number
+  owners: Map<number, TelegramState>
+  chatOwner: Map<number, number>
+  connOwner: Map<string, number>
+  busy: Promise<void> | null
+}
+let hub: Hub | null = null
+const START_RE = /^\/start(?:@\w+)?\s+([A-Za-z0-9_-]{4,64})$/
+
+export function resetTelegramHubForTests() {
+  hub = null
+}
+
+/** The shared bot's username (for the t.me link), after checking the token once. */
+export async function sharedBot(cfg: ServerConfig): Promise<{ username: string }> {
+  if (!cfg.telegram.sharedToken) throw new HttpError(404, 'telegram_shared_off')
+  if (!hub) {
+    const bot = await inspectBot(cfg, cfg.telegram.sharedToken)
+    hub ??= { botId: bot.botId, botUsername: bot.username, offset: 0, owners: new Map(), chatOwner: new Map(), connOwner: new Map(), busy: null }
+  }
+  return { username: hub.botUsername }
+}
+
+export function registerSharedTelegram(st: TelegramState) {
+  if (hub && st.ownerId) hub.owners.set(st.ownerId, st)
+}
+export function unregisterSharedTelegram(st: TelegramState) {
+  if (hub && st.ownerId && hub.owners.get(st.ownerId) === st) hub.owners.delete(st.ownerId)
+}
+
+/** Pull the shared bot's updates once and route them. Also completes “/start <code>” links. */
+export async function telegramSharedTick(cfg: ServerConfig, now = Date.now()): Promise<void> {
+  if (!cfg.telegram.sharedToken) return
+  await sharedBot(cfg)
+  const h = hub!
+  if (h.busy) return h.busy
+  h.busy = (async () => {
+    const raw = await tgCall(cfg, cfg.telegram.sharedToken!, 'getUpdates', { offset: h.offset, timeout: 0, limit: 100, allowed_updates: SHARED_UPDATES })
+    for (const u0 of z.array(z.unknown()).catch([]).parse(raw)) {
+      const u = TgUpdate.safeParse(u0)
+      if (!u.success) continue
+      h.offset = Math.max(h.offset, u.data.update_id + 1)
+      const mcm = TgMyChatMember.safeParse((u0 as Record<string, unknown>).my_chat_member)
+      if (mcm.success) {
+        const st = mcm.data.new_chat_member.status
+        if (st === 'left' || st === 'kicked') h.chatOwner.delete(mcm.data.chat.id)
+        else h.chatOwner.set(mcm.data.chat.id, mcm.data.from.id)
+        continue
+      }
+      const bc = u.data.business_connection
+      if (bc) h.connOwner.set(bc.id, bc.user.id)
+      const m = u.data.message
+      const start = m && m.chat.type === 'private' && m.text ? START_RE.exec(m.text.trim()) : null
+      if (start && m?.from) {
+        const ok = completeDirectLink(start[1]!, 'telegram', { accessToken: cfg.telegram.sharedToken!, expiresAt: now + 12 * 3600_000, label: `Telegram · @${h.botUsername}`, canSend: true, userId: String(h.botId), botUsername: h.botUsername, ownerId: m.from.id })
+        await tgCall(cfg, cfg.telegram.sharedToken!, 'sendMessage', { chat_id: m.chat.id, text: ok ? 'Connected to Questling ✓ You can go back to the app.' : 'That link has expired. Tap Connect in Questling again.' }).catch(() => undefined)
+        continue
+      }
+      const owner = bc ? bc.user.id : u.data.business_message?.business_connection_id ? h.connOwner.get(u.data.business_message.business_connection_id) : u.data.channel_post ? h.chatOwner.get(u.data.channel_post.chat.id) : m ? (m.chat.type === 'private' ? m.from?.id : h.chatOwner.get(m.chat.id)) : undefined
+      const st = owner !== undefined ? h.owners.get(owner) : undefined
+      if (st) {
+        st.pending ??= []
+        if (st.pending.length < 200) st.pending.push(u0)
+      }
+    }
+  })().finally(() => {
+    h.busy = null
+  })
+  return h.busy
 }

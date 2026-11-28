@@ -38,7 +38,13 @@ function MessageProviderCard({ v }: { v: InboxView }) {
       <div className="integ-head">
         <div>
           <b>{v.name}</b>
-          <span className="small muted">{MESSAGE_PROVIDER_BLURBS[v.provider]}</span>
+          <span className="small muted">
+            {v.provider === 'telegram' && s.server.connect.telegramSharedBot
+              ? 'Tap Connect, then Start in Telegram. Add the Questling bot under Telegram Business for your private chats, or to channels for a digest. Replies you approve.'
+              : v.provider === 'github' && s.server.connect.githubSignIn
+                ? 'Sign in with GitHub. Review requests, mentions and assignments as heads-ups; add one as a quest, or mark it read after you confirm.'
+                : MESSAGE_PROVIDER_BLURBS[v.provider]}
+          </span>
         </div>
         <span className={`pill ${st.state === 'connected' ? 'on' : st.state === 'demo' ? 'demo' : ''}`}>
           <i /> {st.state === 'demo' ? 'demo' : st.state.replace('_', ' ')}

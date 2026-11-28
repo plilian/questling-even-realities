@@ -4,6 +4,7 @@ import type { AddressInfo } from 'node:net'
 import { handle, setRuntimeForTests } from '../../server/app'
 import { loadConfig } from '../../server/config'
 import { resetTaskStateForTests } from '../../server/tasks'
+import { resetTelegramHubForTests } from '../../server/telegram'
 import { FAKE_BOT_TOKEN, FakeTelegram } from '../fakes/telegram'
 
 const tg = new FakeTelegram()
@@ -64,6 +65,7 @@ afterAll(async () => {
 beforeEach(() => {
   setRuntimeForTests({ cfg: cfg() })
   resetTaskStateForTests()
+  resetTelegramHubForTests()
   tg.reset()
 })
 
@@ -255,5 +257,69 @@ describe('Telegram channel digest', () => {
     expect(ch[0]!.posts[0]!.text).toBe('post 39')
     const r = await call('/api/messages/digest', { token: tok })
     expect(r.status).toBe(401)
+  })
+})
+
+describe('Shared Questling bot: connect with one tap (Start)', () => {
+  async function connect(tok: string, ownerId: number, first: string): Promise<string> {
+    const start = await call('/api/connect/start', { method: 'POST', body: JSON.stringify({ provider: 'telegram' }), token: tok })
+    const { linkId, pollSecret, userCode } = start.body as Record<string, string>
+    const page = await call(`/api/auth/start?code=${encodeURIComponent(userCode!)}`)
+    expect(page.text).toContain(`https://t.me/questling_test_bot?start=${userCode}`)
+    expect(page.text).not.toContain('BotFather') // nothing to create, no token to paste
+    const poll = () => call('/api/connect/poll', { method: 'POST', body: JSON.stringify({ linkId, pollSecret }), token: tok })
+    expect((await poll()).body.status).toBe('pending')
+    tg.message({ chatId: ownerId, fromId: ownerId, first, text: `/start ${userCode}` })
+    const done = await poll()
+    expect(done.body).toMatchObject({ status: 'connected', provider: 'telegram', label: 'Telegram · @questling_test_bot' })
+    expect(JSON.stringify(done.body)).not.toContain(FAKE_BOT_TOKEN)
+    return done.body.sessionHandle as string
+  }
+
+  it('each person only gets their own updates: DMs (/quest), Business chats, and the channels they added', async () => {
+    setRuntimeForTests({ cfg: cfg({ TELEGRAM_BOT_TOKEN: FAKE_BOT_TOKEN }) })
+    const a = await session()
+    const ha = await connect(a, 5001, 'Ana')
+    const b = await session()
+    const hb = await connect(b, 5002, 'Ben')
+    expect(tg.sent.filter((m) => /Connected to Questling/.test(String(m.text))).map((m) => m.chat_id)).toEqual([5001, 5002])
+    tg.message({ chatId: 5001, fromId: 5001, first: 'Ana', text: '/quest Renew passport' })
+    tg.message({ chatId: 5002, fromId: 5002, first: 'Ben', text: 'hello bot' })
+    tg.businessConnection('bcA', 5001, true)
+    tg.businessMessage({ connection: 'bcA', chatId: 9101, fromId: 9101, first: 'Client', text: 'Can we meet at 3?' })
+    tg.addedToChat({ chatId: -100777000, type: 'channel', title: 'Ben News', byUserId: 5002 })
+    tg.channelPost({ chatId: -100777000, title: 'Ben News', text: 'Launch on Friday' })
+    tg.message({ chatId: 7777, fromId: 7777, first: 'Stranger', text: 'hi bot' })
+    tg.channelPost({ chatId: -100888000, title: 'Nobody added me', text: 'unrouted' })
+    const la = await call('/api/messages', { token: a, link: ha })
+    expect((la.body.captures as Array<{ text: string }>).map((c) => c.text)).toEqual(['Renew passport'])
+    const aItems = la.body.items as Array<{ id: string; from: string; canReply: boolean }>
+    expect(aItems.map((i) => i.from)).toEqual(['Client'])
+    expect(aItems[0]!.canReply).toBe(true)
+    const lb = await call('/api/messages', { token: b, link: hb })
+    expect(lb.body.items).toEqual([])
+    expect(lb.body.captures).toEqual([])
+    expect(((await call('/api/messages/digest', { token: b, link: hb })).body.channels as Array<{ title: string }>).map((c) => c.title)).toEqual(['Ben News'])
+    expect((await call('/api/messages/digest', { token: a, link: ha })).body.channels).toEqual([])
+    expect(JSON.stringify([la.body, lb.body])).not.toMatch(/Stranger|unrouted|hello bot/)
+    // Ana answers her client as herself, through the shared bot's Business connection
+    const r = await call('/api/messages/reply', { method: 'POST', body: JSON.stringify({ proposalId: 'prop_SHAREDBOT01', messageId: aItems[0]!.id, body: 'Yes, 3 works.' }), token: a, link: ha })
+    expect(r.status).toBe(200)
+    expect(tg.sent[tg.sent.length - 1]).toMatchObject({ business_connection_id: 'bcA', chat_id: 9101, text: 'Yes, 3 works.' })
+  })
+
+  it('an unknown code links nothing and Telegram says so; disconnecting stops routing', async () => {
+    setRuntimeForTests({ cfg: cfg({ TELEGRAM_BOT_TOKEN: FAKE_BOT_TOKEN }) })
+    const a = await session()
+    const ha = await connect(a, 5001, 'Ana')
+    tg.message({ chatId: 6001, fromId: 6001, first: 'Eve', text: '/start ZZZZ-9999' })
+    await call('/api/messages', { token: a, link: ha })
+    expect(tg.sent.some((m) => m.chat_id === 6001 && /expired/.test(String(m.text)))).toBe(true)
+    await call('/api/connect/disconnect', { method: 'POST', body: '{}', token: a, link: ha })
+    tg.message({ chatId: 5001, fromId: 5001, first: 'Ana', text: '/quest after disconnect' })
+    const b = await session()
+    const hb = await connect(b, 5002, 'Ben')
+    const lb = await call('/api/messages', { token: b, link: hb })
+    expect(JSON.stringify(lb.body)).not.toContain('after disconnect')
   })
 })

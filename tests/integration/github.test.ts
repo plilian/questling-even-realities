@@ -23,7 +23,7 @@ async function call(path: string, init: RequestInit & { token?: string; link?: s
   } catch {
     body = { html: text }
   }
-  return { status: r.status, body, text }
+  return { status: r.status, body, text, headers: r.headers }
 }
 const session = async () => (await call('/api/session', { method: 'POST', body: '{}' })).body.token as string
 const form = (code: string, token: string) => call('/api/auth/github', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ code, token }).toString() })
@@ -97,5 +97,47 @@ describe('GitHub notifications', () => {
     const bad = await call('/api/messages/read', { method: 'POST', token: tok, link: h, body: JSON.stringify({ proposalId: 'prop_github00000003', messageId: '103' }) })
     expect(bad.status).toBe(502)
     expect(bad.body.error).toBe('write_unverified')
+  })
+})
+
+describe('GitHub sign-in (OAuth app): no token to paste', () => {
+  const oauthCfg = () => loadConfig({ NODE_ENV: 'test', APP_BASE_URL: 'http://app.test', GITHUB_API_BASE: gh.base, GITHUB_CLIENT_ID: 'gh-client', GITHUB_CLIENT_SECRET: 'gh-secret', GITHUB_AUTH_URL: `${gh.base}/login/oauth/authorize`, GITHUB_TOKEN_URL: `${gh.base}/login/oauth/access_token` })
+  async function startOAuth(tok: string) {
+    const start = await call('/api/connect/start', { method: 'POST', body: JSON.stringify({ provider: 'github' }), token: tok })
+    const { linkId, pollSecret, userCode } = start.body as Record<string, string>
+    const go = await call(`/api/auth/start?code=${encodeURIComponent(userCode!)}`)
+    expect(go.status).toBe(302)
+    const auth = new URL(go.headers.get('location')!)
+    expect(auth.origin + auth.pathname).toBe(`${gh.base}/login/oauth/authorize`)
+    expect(auth.searchParams.get('client_id')).toBe('gh-client')
+    expect(auth.searchParams.get('scope')).toBe('notifications')
+    expect(auth.searchParams.get('redirect_uri')).toBe('http://app.test/api/auth/github/callback')
+    return { linkId, pollSecret, state: auth.searchParams.get('state')! }
+  }
+  it('Connect → Sign in with GitHub → connected; lists notifications; disconnect revokes the token', async () => {
+    setRuntimeForTests({ cfg: oauthCfg() })
+    const tok = await session()
+    const { linkId, pollSecret, state } = await startOAuth(tok)
+    expect((await call(`/api/auth/github/callback?code=${gh.issueCode()}&state=${state}`)).status).toBe(200)
+    const done = await call('/api/connect/poll', { method: 'POST', body: JSON.stringify({ linkId, pollSecret }), token: tok })
+    expect(done.body).toMatchObject({ status: 'connected', provider: 'github', label: 'GitHub · @octo-tester' })
+    for (const t of gh.oauthTokens) expect(JSON.stringify(done.body)).not.toContain(t)
+    const h = done.body.sessionHandle as string
+    const list = await call('/api/messages', { token: tok, link: h })
+    expect((list.body.items as Array<{ title: string }>).map((i) => i.title).sort()).toEqual(['Add billing export (#128)', 'Flaky checkout test'])
+    const off = await call('/api/connect/disconnect', { method: 'POST', body: '{}', token: tok, link: h })
+    expect(off.body.revoked).toBe(true)
+    expect(gh.revoked).toHaveLength(1)
+  })
+  it('refuses a grant without the notifications scope and a reused state', async () => {
+    setRuntimeForTests({ cfg: oauthCfg() })
+    gh.grantScope = 'read:user'
+    const tok = await session()
+    const { linkId, pollSecret, state } = await startOAuth(tok)
+    const cb = await call(`/api/auth/github/callback?code=${gh.issueCode()}&state=${state}`)
+    expect(cb.text).toMatch(/notifications permission was not granted/)
+    expect((await call(`/api/auth/github/callback?code=${gh.issueCode()}&state=${state}`)).text).toMatch(/expired or was already used/)
+    const done = await call('/api/connect/poll', { method: 'POST', body: JSON.stringify({ linkId, pollSecret }), token: tok })
+    expect(done.body.status).toBe('denied')
   })
 })

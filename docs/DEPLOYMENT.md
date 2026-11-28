@@ -95,6 +95,17 @@ Live test for each: *Camp → Mail & chat → Connect* → open the link, enter 
 
 ## 3d. Telegram (optional)
 
+**Recommended: one shared Questling bot (users just tap Start).**
+1. In Telegram, open **@BotFather** → `/newbot` → name it (for example `Questling`) → copy the token.
+2. BotFather → `/mybots` → your bot → **Bot Settings → Business Mode → Turn on**, so users can add it under *Telegram Business → Chatbots* for their private chats.
+3. `.env`: `TELEGRAM_BOT_TOKEN=<token>`. The token stays on the server and is never shown to users.
+4. What users do: **Connect Telegram** in Questling → open the link → **Open Telegram and tap Start**. The bot answers "Connected to Questling ✓" and the app links itself. Optional: add the bot under Telegram Business (private chats, replies as you after confirmation) or to their channels and groups (digest).
+
+The server polls the bot with `getUpdates` (no webhook needed) and routes each update only to the session of the person it belongs to: their DMs (`/quest`), their Business connection, and the channels and groups *they* added the bot to. Everything stays in memory.
+
+**Without `TELEGRAM_BOT_TOKEN`:** each user connects their own bot instead, as described below.
+
+
 No app registration and no server secret: every user brings their **own bot**.
 1. In Telegram, open **@BotFather** → `/newbot` → copy the token. Use a new bot just for Questling (a bot that already uses a webhook or another poller cannot be shared).
 2. In Questling: *Camp → Mail & chat → Connect Telegram* → open the shown link in a browser, enter the code, paste the token. The token goes from that browser to your server only (POST body), is checked with `getMe`, kept in server memory ≤ 12 h and never sent to the app.
@@ -108,7 +119,28 @@ No app registration and no server secret: every user brings their **own bot**.
 
 ## 3e. GitHub notifications (optional)
 
+**Recommended: Sign in with GitHub (OAuth app).**
+1. github.com → **Settings → Developer settings → OAuth Apps → New OAuth App**. Homepage: your Questling URL. **Authorization callback URL:** `<APP_BASE_URL>/api/auth/github/callback` (locally: `http://localhost:5173/api/auth/github/callback`).
+2. Copy the **Client ID**, generate a **Client secret**, and put both into `.env` as `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`.
+3. What users do: **Connect GitHub** → open the link → **Authorize**. Questling asks only for the `notifications` scope. Disconnect revokes the token.
+
+**Without these settings:** each user pastes a classic token instead, as described below.
+
+
 Nothing to register. GitHub's notifications API accepts only **classic** personal access tokens, so each user creates one: github.com → Settings → Developer settings → Personal access tokens → Tokens (classic) → *Generate new token (classic)*, short expiry, **only the `notifications` scope**. In Questling: *Camp → Mail & chat → Connect GitHub* → open the link, enter the code, paste the token. Questling lists unread review requests, mentions and assignments; *Mark as read* is confirm-first and verified by reading the thread back. `GITHUB_ENABLED=false` hides it.
+
+## 3f. Opening it to everyone
+
+What users do is already the easy part: tap **Connect**, open the link, approve. A few providers need one-time steps before *anyone* (not only you) can connect:
+
+| Provider | Before going public |
+|---|---|
+| Google (Calendar, Tasks, Gmail) | While the OAuth app is in **Testing**, only the test users you list (up to 100) can connect. To open it, submit the app for Google's OAuth verification. Gmail's `gmail.metadata` is a restricted scope, so it also needs a security assessment |
+| Slack | Turn on **Manage Distribution → Activate Public Distribution** so other workspaces can install it; listing in the Slack Marketplace is optional |
+| Notion | Use a public connection (OAuth), as described above |
+| Todoist | The app from the App Management console works for any Todoist user |
+| Telegram | Set `TELEGRAM_BOT_TOKEN` (shared bot): nothing for users to create |
+| GitHub | Set `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` (Sign in with GitHub): nothing for users to paste |
 
 ## 4. Production server
 

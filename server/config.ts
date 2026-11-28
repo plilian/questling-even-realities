@@ -24,8 +24,10 @@ export interface ServerConfig {
   gmailEnabled: boolean
   gmailBase: string
   slack: { clientId: string | null; clientSecret: string | null; authUrl: string; apiBase: string }
-  telegram: { enabled: boolean; apiBase: string }
-  github: { enabled: boolean; apiBase: string }
+  /** sharedToken: the server's own Questling bot — users connect with one tap (Start) instead of creating a bot */
+  telegram: { enabled: boolean; apiBase: string; sharedToken: string | null }
+  /** clientId/secret: an OAuth app (“Sign in with GitHub”); without them users paste a classic token */
+  github: { enabled: boolean; apiBase: string; clientId: string | null; clientSecret: string | null; authUrl: string; tokenUrl: string }
   googleClientId: string | null
   googleClientSecret: string | null
   googleRedirectUri: string
@@ -109,10 +111,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     github: {
       enabled: env.GITHUB_ENABLED !== 'false',
       apiBase: (env.GITHUB_API_BASE || 'https://api.github.com').replace(/\/$/, ''),
+      clientId: env.GITHUB_CLIENT_ID?.trim() || null,
+      clientSecret: env.GITHUB_CLIENT_SECRET?.trim() || null,
+      authUrl: env.GITHUB_AUTH_URL || 'https://github.com/login/oauth/authorize',
+      tokenUrl: env.GITHUB_TOKEN_URL || 'https://github.com/login/oauth/access_token',
     },
     telegram: {
       enabled: env.TELEGRAM_ENABLED !== 'false',
       apiBase: (env.TELEGRAM_API_BASE || 'https://api.telegram.org').replace(/\/$/, ''),
+      sharedToken: env.TELEGRAM_BOT_TOKEN?.trim() || null,
     },
     googleClientId: env.GOOGLE_CLIENT_ID?.trim() || null,
     googleClientSecret: env.GOOGLE_CLIENT_SECRET?.trim() || null,

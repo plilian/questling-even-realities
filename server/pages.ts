@@ -42,6 +42,16 @@ ${error ? `<p class="err">${esc(error)}</p>` : ''}
 }
 
 /** Telegram needs no OAuth app: the user pastes their own bot token here (browser → server only, POST body). */
+/** Shared Questling bot: one button that opens Telegram with the link code; the user taps Start. */
+export function telegramSharedPage(code: string, botUsername: string): string {
+  const start = code.replace(/[^A-Za-z0-9_-]/g, '')
+  const href = `https://t.me/${encodeURIComponent(botUsername)}?start=${encodeURIComponent(start)}`
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Questling · Telegram</title><style>${STYLE}a.btn{display:block;text-align:center;text-decoration:none}ol{margin:0 0 14px;padding-left:20px}li{margin-bottom:6px}</style></head><body><main><h1>Questling · Telegram</h1><p class="motto">A little companion. A bigger adventure.</p>
+<ol class="small"><li>Tap the button. Telegram opens a chat with <b>@${esc(botUsername)}</b>.</li><li>Tap <b>Start</b>. The bot answers “Connected to Questling ✓” and the app links itself.</li><li><b>Optional, your private chats:</b> in Telegram open <b>Settings → Telegram Business → Chatbots</b>, add <b>@${esc(botUsername)}</b>, pick the chats it may see and allow <b>Reply to messages</b>. Questling then replies as you, only after you confirm each reply.</li><li><b>Optional, channel digest:</b> add <b>@${esc(botUsername)}</b> to a channel (as admin) or a group.</li></ol>
+<a class="btn" href="${esc(href)}"><button type="button">Open Telegram and tap Start</button></a>
+<p class="small">Code: <b>${esc(code)}</b>. Questling keeps your messages only in this server's memory (at most 3 days) and never stores them.</p></main></body></html>`
+}
+
 export function telegramPage(code: string, error?: string): string {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Questling · Telegram</title><style>${STYLE}
 input.tok{font:14px/1.3 ui-monospace,monospace;letter-spacing:0;text-transform:none;text-align:left}ol{margin:0 0 14px;padding-left:20px}li{margin-bottom:6px}</style></head><body><main><h1>Questling · Telegram</h1><p class="motto">A little companion. A bigger adventure.</p>

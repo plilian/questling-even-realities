@@ -8,7 +8,7 @@
 <a href="#"><img alt="Even Hub SDK 0.0.16" src="https://img.shields.io/badge/Even_Hub_SDK-0.0.16-3ddc84?style=flat-square"></a>
 <a href="#"><img alt="TypeScript strict" src="https://img.shields.io/badge/TypeScript-strict-3178c6?style=flat-square&logo=typescript&logoColor=white"></a>
 <a href="#"><img alt="React 19" src="https://img.shields.io/badge/React-19-61dafb?style=flat-square&logo=react&logoColor=black"></a>
-<a href="docs/TESTING.md"><img alt="163 tests passing" src="https://img.shields.io/badge/tests-163_passing-e0b964?style=flat-square"></a>
+<a href="docs/TESTING.md"><img alt="167 tests passing" src="https://img.shields.io/badge/tests-167_passing-e0b964?style=flat-square"></a>
 <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-lightgrey?style=flat-square"></a>
 
 **[Watch the demo (2:10)](https://youtu.be/RUX4nEEd9Jo)** · **[Try it in 2 minutes](#try-it-in-2-minutes)** · **[How it works](#how-it-works)** · **[Business model](#business-model)** · **[Hackathon](#built-for-heads-up-2026)**
@@ -46,7 +46,7 @@ A deterministic engine watches your day: a meeting in 15 minutes, an overdue que
 
 ### Answer people without reaching for your phone
 
-Gmail, Slack, Telegram and GitHub in one inbox, sorted by who needs you. Reply with a tap-only quick reply, an AI-written suggestion or your voice. You see the exact words before anything is sent, and Questling checks it arrived. On Telegram it uses **your own bot**, including your private chats through Telegram Business, and anything you send it as `/quest …` becomes a quest.
+Gmail, Slack, Telegram and GitHub in one inbox, sorted by who needs you. Reply with a tap-only quick reply, an AI-written suggestion or your voice. You see the exact words before anything is sent, and Questling checks it arrived. On Telegram you tap **Start** on the Questling bot, add it under Telegram Business for your private chats, and anything you send it as `/quest …` becomes a quest.
 
 <img src="docs/media/feature-inbox.png" alt="The triaged inbox and a confirm-first reply on the phone, with the inbox and quick replies on the glasses" width="100%">
 
@@ -83,12 +83,12 @@ Each companion has 8 expressions, a signature reaction, its own lines for every 
 | **Google Calendar** | Next events and free time | Focus blocks, moving your own events (verified by reading them back) |
 | **Gmail** | Sender, subject and date of unread mail (metadata only, never bodies) | Replies to the original sender |
 | **Slack** | Messages that @mention you | Thread replies |
-| **Telegram** | Your bot's chats, your private chats via Telegram Business, and posts in channels and groups the bot is in (channel digest) | Replies (as you, in Business mode) and `/quest` captures |
-| **GitHub** | Review requests, mentions, assignments | Mark as read |
+| **Telegram** (tap **Start** on the shared Questling bot) | Your private chats via Telegram Business, `/quest` notes, and posts in channels and groups you add the bot to (channel digest) | Replies (as you, in Business mode) and `/quest` captures |
+| **GitHub** (Sign in with GitHub) | Review requests, mentions, assignments | Mark as read |
 | **Todoist · Notion · Google Tasks** | Open tasks, imported as quests, plus the Notion pages you share (Ask my notes: titles and short excerpts) | Mark done at the source |
 | **AI** | Gemini by default; optionally OpenAI, Claude, OpenRouter or Ollama | Only proposes actions. You confirm the exact change |
 
-Everything works without accounts or keys in **demo mode**, which uses clearly labelled synthetic data.
+**Connecting is the same everywhere:** tap **Connect**, open the link and approve. Telegram is one tap on **Start**, and there are no tokens to paste. Everything also works without accounts or keys in **demo mode**, which uses clearly labelled synthetic data.
 
 ## Safety and privacy
 
@@ -170,7 +170,7 @@ flowchart LR
 |---|---|
 | Glasses UI with the Even Hub SDK | **Official Even Hub simulator 0.9.5**: a 25-step scripted run with 0 errors |
 | Phone UI | **33 browser end-to-end checks** |
-| Rules, engine, storage, policies, server | **163 unit and integration tests**, including every integration's API flow |
+| Rules, engine, storage, policies, server | **167 unit and integration tests**, including every integration's API flow |
 | Your accounts | Connect Google, Slack, Telegram, GitHub, Todoist, Notion and your AI provider in a few minutes ([`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md)) |
 
 Details in [`docs/TESTING.md`](docs/TESTING.md).
@@ -183,7 +183,7 @@ Built for the **Heads Up: Even Realities Hackathon** (Even Realities × TVM Vent
 |---|---|
 | **Usefulness on G2 · 30%** | Glanceable home, proactive heads-ups with *Prep me* and *Running late*, *Plan my day*, *Catch me up*, *Ask my notes*, a channel digest, focus sessions, a triaged inbox. Everything works with swipe and tap; voice is optional |
 | **Read and write · 25%** | Reads Calendar, Gmail, Slack, Telegram (including channels), GitHub, task lists and your Notion pages. Writes calendar blocks, replies, task tick-offs and GitHub mark-read, each one an exact, confirm-first proposal that is verified after it runs |
-| **Technical execution · 20%** | Real SDK containers verified in the official simulator, 163 tests, 33 browser checks, a stateless server with no database |
+| **Technical execution · 20%** | Real SDK containers verified in the official simulator, 167 tests, 33 browser checks, a stateless server with no database |
 | **UX for display and voice · 15%** | 576 × 288 layouts measured with the official font metrics; one idea per screen; tap-only and AI-written quick replies; push-to-talk that never fakes a transcript |
 | **Business potential and safety · 10%** | A subscription for the hosted service and AI, plus Teams and one-time companions ([business model](#business-model)). Local-first with no accounts, least-privilege scopes, tokens only in server memory, confirm-before-write, adult mode behind attestation |
 
