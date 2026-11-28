@@ -4,12 +4,6 @@ import { freeSlots, type CalendarEvent } from '../shared/calendar'
 import type { InboxItem } from '../shared/messages'
 import { isOpen, isOverdue, prioritizedQuests } from '../game/reducer'
 
-/**
- * Proactive event engine. Pure and deterministic: given state,
- * calendar cache, an injected clock and the UI's busy flag, decide at most ONE
- * notice to deliver now, plus reminder-state bookkeeping. Works only while the
- * app is active — no background or closed-app delivery is claimed.
- */
 export type EngineEventType =
   | 'DAY_STARTED'
   | 'USER_RETURNED'
@@ -23,17 +17,14 @@ export type EngineEventType =
 export interface NoticeCandidate {
   key: string
   type: EngineEventType
-  /** meeting reminders are time-critical: they bypass cooldown/cap but still respect mute & quiet hours */
   critical: boolean
   priority: number
-  /** counts toward the daily unsolicited nudge cap */
   countsAsNudge: boolean
   quest?: Pick<Quest, 'id' | 'title' | 'estimatedMinutes' | 'postponeCount'>
   event?: Pick<CalendarEvent, 'id' | 'title' | 'start' | 'end'>
   slot?: { start: number; end: number }
   message?: Pick<InboxItem, 'provider' | 'id' | 'from' | 'title' | 'where' | 'at'>
   count?: number
-  /** additional keys this notice covers (summary consolidation) */
   covers?: string[]
 }
 
@@ -44,27 +35,21 @@ export interface EngineInput {
   tz: string
   save: Pick<SaveV1, 'quests' | 'reminders' | 'preferences' | 'rewardLedger'>
   calendar: { connected: boolean; events: CalendarEvent[]; fetchedAt: number | null }
-  /** unread mail / Slack mentions from connected accounts (optional) */
   inbox?: InboxItem[]
   trigger: Trigger
-  /** recording, confirming an action, or onboarding: hold unsolicited notices */
   busy: boolean
-  /** a focus session is running: only critical heads-ups (meetings) come through */
   focusing?: boolean
-  /** a notice is currently displayed */
   showing: boolean
 }
 
 export interface EngineOutput {
   notice: NoticeCandidate | null
-  /** reminder state after bookkeeping (expiry of stale events, day rollover); delivery not yet recorded */
   reminders: ReminderState
   suppressedBy?: 'disabled' | 'muted' | 'quiet_hours' | 'busy' | 'showing' | 'cooldown' | 'daily_cap' | 'none'
 }
 
 export const RETURN_AFTER_MS = 3 * 3600_000
 const FRESH_CALENDAR_MS = 30 * 60_000
-/** only fresh, important messages get a heads-up; older ones wait quietly in the inbox */
 export const MESSAGE_FRESH_MS = 2 * 3600_000
 
 function recordBlocks(rem: ReminderState, key: string, now: number): boolean {
@@ -89,12 +74,10 @@ export function evaluate(input: EngineInput): EngineOutput {
   let rem: ReminderState = { ...save.reminders, records: { ...save.reminders.records } }
   if (rem.nudgeDay !== today) rem = { ...rem, nudgeDay: today, nudgesToday: 0 }
 
-  // Expire stale meeting reminders (no backlog spam after resume).
   for (const e of calendar.events) {
     const key = `meeting:${e.id}:${e.start}`
     if (e.start <= now && !rem.records[key]) rem.records[key] = { status: 'expired', at: now }
   }
-  // Bound bookkeeping: drop records older than 14 days.
   for (const [k, r] of Object.entries(rem.records)) if (now - r.at > 14 * 86400_000 && r.status !== 'snoozed') delete rem.records[k]
 
   const out = (notice: NoticeCandidate | null, suppressedBy: EngineOutput['suppressedBy'] = 'none'): EngineOutput => ({ notice, reminders: rem, suppressedBy })
@@ -111,7 +94,6 @@ export function evaluate(input: EngineInput): EngineOutput {
   const overdueKeys = overdue.map((q) => `overdue:${q.id}:${q.deadline!.at}`)
   const freshOverdue = overdue.filter((_, i) => !recordBlocks(rem, overdueKeys[i]!, now))
 
-  // 1) Upcoming meeting — critical
   if (calendar.connected) {
     const windowMs = prefs.meetingReminderMinutes * 60_000
     const upcoming = calendar.events
@@ -125,7 +107,6 @@ export function evaluate(input: EngineInput): EngineOutput {
     }
   }
 
-  // 2) Session summary on open/resume — one useful summary, consolidating overdue items
   const lastActive = rem.lastActiveAt
   if (trigger !== 'tick') {
     if (rem.lastBriefingDay !== today) {
@@ -135,7 +116,6 @@ export function evaluate(input: EngineInput): EngineOutput {
     }
   }
 
-  // 3) Overdue quests
   if (freshOverdue.length === 1) {
     const q = freshOverdue[0]!
     candidates.push({ key: `overdue:${q.id}:${q.deadline!.at}`, type: 'QUEST_OVERDUE', critical: false, priority: 50, countsAsNudge: true, quest: pick(q) })
@@ -144,7 +124,6 @@ export function evaluate(input: EngineInput): EngineOutput {
     candidates.push({ key: `overdue_many:${keys.join('|').length}:${today}`, type: 'QUESTS_OVERDUE_SUMMARY', critical: false, priority: 50, countsAsNudge: true, count: freshOverdue.length, quest: pick(freshOverdue[0]!), covers: keys })
   }
 
-  // 3b) A fresh important email or a Slack mention — one heads-up per message, never a backlog
   const fresh = (input.inbox ?? []).filter((m) => m.important && now - m.at <= MESSAGE_FRESH_MS && m.at <= now + 60_000).sort((a, b) => b.at - a.at)
   for (const m of fresh) {
     const key = `msg:${m.provider}:${m.id}`
@@ -153,7 +132,6 @@ export function evaluate(input: EngineInput): EngineOutput {
     break
   }
 
-  // 4) Free slot that fits a pending quest — only with fresh authorized data
   if (calendar.connected && calendar.fetchedAt !== null && now - calendar.fetchedAt <= FRESH_CALENDAR_MS && open.length) {
     const target = prioritizedQuests({ ...save, quests: open } as SaveV1, now).find((q) => q.estimatedMinutes <= 120)
     if (target) {
@@ -167,7 +145,6 @@ export function evaluate(input: EngineInput): EngineOutput {
     }
   }
 
-  // 5) Daily review: evening, once per day, only if something happened today
   if (minutesOfDay(now, tz) >= 18 * 60 && rem.lastReviewDay !== today) {
     const doneToday = save.rewardLedger.filter((r) => dayKey(r.at, tz) === today).length
     if (doneToday > 0) candidates.push({ key: `review:${today}`, type: 'DAILY_REVIEW_AVAILABLE', critical: false, priority: 20, countsAsNudge: true, count: doneToday })
@@ -199,15 +176,12 @@ function pick(q: Quest): NoticeCandidate['quest'] {
   return { id: q.id, title: q.title, estimatedMinutes: q.estimatedMinutes, postponeCount: q.postponeCount }
 }
 
-/** Record that a notice was shown. */
 export function recordDelivery(rem: ReminderState, c: NoticeCandidate, now: number, tz: string): ReminderState {
   const records = { ...rem.records, [c.key]: { status: 'delivered' as const, at: now } }
   for (const k of c.covers ?? []) records[k] = { status: 'delivered', at: now }
   const next: ReminderState = { ...rem, records }
   if (c.type === 'DAY_STARTED') next.lastBriefingDay = dayKey(now, tz)
   if (c.type === 'DAILY_REVIEW_AVAILABLE') next.lastReviewDay = dayKey(now, tz)
-  // Every unsolicited delivery starts the global cooldown (no back-to-back nudges);
-  // only noncritical nudges count toward the daily cap.
   next.lastUnsolicitedAt = now
   if (c.countsAsNudge) {
     next.nudgesToday = (rem.nudgeDay === dayKey(now, tz) ? rem.nudgesToday : 0) + 1
@@ -241,10 +215,8 @@ export function muteUntil(d: MuteDuration, now: number, tz: string, quietEnd = '
     case 'indefinite':
       return Number.MAX_SAFE_INTEGER
     case 'tomorrow': {
-      // until quiet hours end on the next local day (default 08:00)
       const [h, m] = quietEnd.split(':').map(Number)
       const endMin = (h ?? 8) * 60 + (m ?? 0)
-      // after midnight but before the morning: "tomorrow" means this morning
       const base = minutesOfDay(now, tz) < endMin ? now : now + 86400_000
       const day = dayKey(base, tz).split('-').map(Number) as [number, number, number]
       return zonedToUtc(day[0], day[1], day[2], h ?? 8, m ?? 0, tz)

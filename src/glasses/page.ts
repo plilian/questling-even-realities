@@ -1,4 +1,3 @@
-/** Renderer-agnostic page description for the 576×288 G2 canvas (mirrors SDK container shapes). */
 export const CANVAS_W = 576
 export const CANVAS_H = 288
 
@@ -15,7 +14,6 @@ export interface TextBox {
   borderColor?: number
   radius?: number
   padding?: number
-  /** firmware brightness 0–4 (SDK 0.0.14+) */
   brightness?: number
 }
 export interface ListBox {
@@ -38,19 +36,16 @@ export interface ImageBox {
   y: number
   w: number
   h: number
-  /** URL of an encoded PNG (greyscale) exactly w×h */
   src: string
 }
 
 export interface PageSpec {
-  /** screen id — used for logs/tests */
   screen: string
   texts: TextBox[]
   lists: ListBox[]
   images: ImageBox[]
 }
 
-/** Layout signature: identical signature ⇒ in-place text/image updates are possible (no rebuild flicker). */
 export function layoutKey(p: PageSpec): string {
   const t = p.texts.map((b) => `t${b.id}:${b.name}:${b.x},${b.y},${b.w},${b.h},${b.capture ? 1 : 0},${b.border ?? 0},${b.padding ?? 0}`).join('|')
   const l = p.lists.map((b) => `l${b.id}:${b.name}:${b.x},${b.y},${b.w},${b.h}:${b.items.join('\u0001')}`).join('|')
@@ -58,11 +53,10 @@ export function layoutKey(p: PageSpec): string {
   return `${t}#${l}#${i}`
 }
 
-/** Validate against verified SDK limits before anything reaches the bridge. */
 export function validatePage(p: PageSpec): string[] {
   const errs: string[] = []
   const total = p.texts.length + p.lists.length + p.images.length
-  if (total < 1 || total > 12) errs.push(`container count ${total} outside 1–12`)
+  if (total < 1 || total > 12) errs.push(`container count ${total} outside 1 to 12`)
   if (p.texts.length + p.lists.length > 8) errs.push('more than 8 text/list containers')
   if (p.images.length > 4) errs.push('more than 4 image containers')
   const captures = [...p.texts, ...p.lists].filter((b) => b.capture).length

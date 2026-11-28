@@ -77,7 +77,7 @@ async function link(tok: string, provider: 'gmail' | 'slack', grantedGoogle = GM
   const done = await call('/api/connect/poll', { method: 'POST', body: JSON.stringify({ linkId, pollSecret }), token: tok })
   expect(done.body.status).toBe('connected')
   const body = JSON.stringify(done.body)
-  for (const t of [...fake.slackTokens, ...google.validTokens]) expect(body).not.toContain(t) // the real issued tokens never leave the server
+  for (const t of [...fake.slackTokens, ...google.validTokens]) expect(body).not.toContain(t)
   return done.body.sessionHandle as string
 }
 
@@ -107,7 +107,7 @@ describe('mail & chat: helpers', () => {
     expect(displayName('news@shop.example')).toBe('news')
     const raw = buildGmailReply({ from: 'Sam <sam@x.com>', replyTo: 'evil@x.com\r\nBcc: victim@x.com', subject: 'Budget\r\nBcc: a@b.c', messageId: '<m1@x>', references: '' }, 'On it, by 3.')
     expect(raw).not.toMatch(/\r\nBcc:/)
-    expect(raw).toMatch(/^To: evil@x\.com\r\n/) // exactly one address, nothing smuggled in
+    expect(raw).toMatch(/^To: evil@x\.com\r\n/)
     expect(raw).not.toContain('victim')
     expect(raw).toContain('Subject: Re: Budget Bcc: a@b.c')
     expect(raw).toContain('In-Reply-To: <m1@x>')
@@ -130,7 +130,6 @@ describe('Gmail', () => {
     const json = JSON.stringify(r.body)
     expect(json).not.toContain('SECRET BODY TEXT')
     expect(json).not.toMatch(/@example\.com|finance@/)
-    // metadata scope: no `q` search, only format=metadata
     expect(fake.calls.filter((c) => c.path.includes('/gmail/')).every((c) => !c.path.includes('q=') && (!c.path.includes('/messages/m') || c.path.includes('format=metadata')))).toBe(true)
   })
   it('sends a confirmed reply to Reply-To in the same thread, verifies SENT, and is idempotent', async () => {

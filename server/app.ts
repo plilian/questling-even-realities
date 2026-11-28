@@ -19,6 +19,7 @@ import {
   startLink,
   updateEvent,
 } from './google'
+import { openLinkHere } from './opener'
 import { githubPage, linkPage, resultPage, telegramPage, telegramSharedPage } from './pages'
 import { GITHUB_TOKEN_RE, inspectGithubToken } from './github'
 import { CompleteTaskSchema, NotesSearchSchema, searchNotes, completeDirectLink, completeTask, disconnectTasks, getTaskSession, handleTaskCallback, isTaskCode, linkProviderForCode, listTasks, messageProvidersConfigured, pollTaskLink, providerForState, requireKind, startTaskLink, taskAuthorizeUrl, taskProvidersConfigured } from './tasks'
@@ -41,12 +42,6 @@ import {
   securityHeaders,
   verifyAccessToken,
 } from './security'
-
-/**
- * Minimal stateless API for Questling. No database, no accounts, no stored
- * conversations, no payload logging. Every /api route except /api/status and
- * /api/session requires a short-lived access token.
- */
 
 interface Runtime {
   cfg: ServerConfig
@@ -105,6 +100,19 @@ const SessionReq = z.object({ accessCode: z.string().max(128).optional() })
 const PollReq = z.object({ linkId: z.string().min(10).max(64), pollSecret: z.string().min(10).max(64) })
 const TaskLinkReq = z.object({ provider: z.enum([...TASK_PROVIDER_IDS, ...MESSAGE_PROVIDER_IDS]) })
 
+function signInOrigins(cfg: ServerConfig): string {
+  const urls = [cfg.google.authUrl, cfg.todoist.authUrl, cfg.notion.authUrl, cfg.slack.authUrl, cfg.github.authUrl]
+  const origins = new Set<string>()
+  for (const u of urls) {
+    try {
+      origins.add(new URL(u).origin)
+    } catch {
+      /* ignore a malformed override */
+    }
+  }
+  return ["'self'", ...origins].join(' ')
+}
+
 function htmlPage(res: ServerResponse, status: number, html: string) {
   res.statusCode = status
   res.setHeader('content-type', 'text/html; charset=utf-8')
@@ -131,7 +139,6 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
     if (applyCors(req, res, cfg)) return
     if (!rt.ipLimiter.allow(clientIp(req))) throw new HttpError(429, 'rate_limited')
 
-    // ---- public ----
     if (req.method === 'GET' && path === '/health') return json(res, 200, { ok: true })
     if (req.method === 'GET' && path === '/api/status') {
       return json(res, 200, {
@@ -145,7 +152,6 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
         calendar: { configured: calendarConfigured(cfg) },
         tasks: taskProvidersConfigured(cfg),
         messages: messageProvidersConfigured(cfg),
-        /** how users connect: one tap on Start (shared bot) and Sign in with GitHub (OAuth app) */
         connect: { telegramSharedBot: !!cfg.telegram.sharedToken, githubSignIn: !!(cfg.github.clientId && cfg.github.clientSecret) },
         access: { codeRequired: cfg.accessCodes.length > 0 || cfg.production },
       })
@@ -163,20 +169,17 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
       return json(res, 200, { ok: true, token: t.token, expiresAt: t.expiresAt })
     }
 
-    // ---- external-browser OAuth pages (full browser, not the WebView) ----
     if (req.method === 'GET' && path === '/link') {
       const code = url.searchParams.get('code')
       res.statusCode = 200
       res.setHeader('content-type', 'text/html; charset=utf-8')
-      res.setHeader('content-security-policy', "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'")
+      res.setHeader('content-security-policy', `default-src 'none'; style-src 'unsafe-inline'; form-action ${signInOrigins(cfg)}`)
       const anyConfigured = calendarConfigured(cfg) || Object.values(taskProvidersConfigured(cfg)).some(Boolean) || Object.values(messageProvidersConfigured(cfg)).some(Boolean)
       return void res.end(linkPage(code ? normalizeCode(code) : '', anyConfigured))
     }
     if (req.method === 'GET' && (path === '/api/auth/start' || path === '/api/auth/google/start')) {
-      // one link page for every integration: the user code decides which provider's consent screen opens
       const code = url.searchParams.get('code') ?? ''
       if (linkProviderForCode(code) === 'telegram') {
-        // shared Questling bot: one tap on Start; otherwise the user's own bot token
         if (cfg.telegram.sharedToken) {
           const bot = await sharedBot(cfg)
           return htmlPage(res, 200, telegramSharedPage(normalizeCode(code), bot.username))
@@ -191,7 +194,6 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
       return void res.end()
     }
     if (req.method === 'GET' && path === '/api/auth/google/callback') {
-      // Google Tasks shares the Calendar redirect URI; the single-use state says which flow it belongs to
       const linked = providerForState(url.searchParams.get('state'))
       if (linked) return htmlResult(res, await handleTaskCallback(cfg, linked, url.searchParams))
       return htmlResult(res, await handleCallback(cfg, url.searchParams))
@@ -207,7 +209,7 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
         const bot = await inspectBot(cfg, token)
         const ok = completeDirectLink(code, 'telegram', { accessToken: token, expiresAt: Date.now() + 12 * 3600_000, label: `Telegram · @${bot.username}`, canSend: true, userId: String(bot.botId), botUsername: bot.username })
         if (!ok) return htmlResult(res, { ok: false, message: 'This link code has expired. Start again from Questling.' })
-        return htmlResult(res, { ok: true, message: `Telegram connected as @${bot.username}. Return to Questling — it will finish linking automatically.${bot.businessReady ? '' : ' Tip: turn on Business Mode for the bot in BotFather if you want your private chats too.'}` })
+        return htmlResult(res, { ok: true, message: `Telegram connected as @${bot.username}. Go back to Questling. It finishes connecting by itself.${bot.businessReady ? '' : ' Tip: turn on Business Mode for the bot in BotFather if you want your private chats too.'}` })
       } catch (e) {
         const c = e instanceof HttpError ? e.code : 'telegram_error'
         const msg = c === 'telegram_token_invalid' ? 'Telegram did not accept that token. Copy it again from @BotFather.' : c === 'telegram_webhook_set' ? 'This bot already sends its updates to a webhook. Use a new bot just for Questling.' : 'Could not reach Telegram. Please try again.'
@@ -225,7 +227,7 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
         const me = await inspectGithubToken(cfg, token)
         const ok = completeDirectLink(code, 'github', { accessToken: token, expiresAt: Date.now() + 12 * 3600_000, label: `GitHub · @${me.login}`, canSend: false })
         if (!ok) return htmlResult(res, { ok: false, message: 'This link code has expired. Start again from Questling.' })
-        return htmlResult(res, { ok: true, message: `GitHub connected as @${me.login}. Return to Questling — it will finish linking automatically.` })
+        return htmlResult(res, { ok: true, message: `GitHub connected as @${me.login}. Go back to Questling. It finishes connecting by itself.` })
       } catch (e) {
         const c = e instanceof HttpError ? e.code : 'github_error'
         const msg = c === 'github_token_invalid' ? 'GitHub did not accept that token.' : c === 'github_scope_missing' ? 'That token has no “notifications” scope. Create one with only that scope.' : 'Could not reach GitHub. Please try again.'
@@ -237,7 +239,6 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
       return htmlResult(res, await handleTaskCallback(cfg, cb[1] as 'todoist' | 'notion' | 'slack', url.searchParams))
     }
 
-    // ---- authenticated API ----
     if (!path.startsWith('/api/')) throw new HttpError(404, 'not_found')
     const sid = requireAccess(rt, req)
 
@@ -269,7 +270,9 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
     }
 
     if (req.method === 'POST' && path === '/api/calendar/link/start') {
-      return json(res, 200, { ok: true, ...startLink(cfg) })
+      const started = startLink(cfg)
+      if (cfg.openLinksHere) openLinkHere(cfg.appBaseUrl, started.linkUrl, started.userCode)
+      return json(res, 200, { ok: true, ...started })
     }
     if (req.method === 'POST' && path === '/api/calendar/link/poll') {
       const b = PollReq.parse(await readJson(req, 1024))
@@ -297,19 +300,18 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
       const r = await updateEvent(cfg, s, b.data)
       return json(res, 200, { ok: true, verified: true, ...r })
     }
-    // ---- task integrations (Todoist, Notion, Google Tasks)
     if (req.method === 'POST' && (path === '/api/tasks/link/start' || path === '/api/connect/start')) {
       const b = TaskLinkReq.parse(await readJson(req, 512))
-      return json(res, 200, { ok: true, ...startTaskLink(cfg, b.provider) })
+      const started = startTaskLink(cfg, b.provider)
+      if (cfg.openLinksHere) openLinkHere(cfg.appBaseUrl, started.linkUrl, started.userCode)
+      return json(res, 200, { ok: true, ...started })
     }
     if (req.method === 'POST' && (path === '/api/tasks/link/poll' || path === '/api/connect/poll')) {
       const b = PollReq.parse(await readJson(req, 1024))
-      // shared Telegram bot: pick up “/start <code>” while the app waits
       if (cfg.telegram.sharedToken) await telegramSharedTick(cfg).catch(() => undefined)
       return json(res, 200, { ok: true, ...pollTaskLink(b.linkId, b.pollSecret) })
     }
     const taskHandle = (req.headers['x-lq-tasks'] ?? req.headers['x-lq-link']) as string | undefined
-    // ---- mail & chat (Gmail, Slack)
     if (req.method === 'GET' && path === '/api/messages') {
       const s = getTaskSession(taskHandle)
       const ack = (url.searchParams.get('ack') ?? '').split(',').filter((x) => /^-?\d{1,20}:\d{1,12}$/.test(x)).slice(0, 20)

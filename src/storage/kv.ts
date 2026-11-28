@@ -1,4 +1,3 @@
-/** Minimal async key-value abstraction over the Even host storage, browser storage or memory. */
 export interface KV {
   readonly kind: 'even-host' | 'browser' | 'memory'
   get(key: string): Promise<string | null>
@@ -53,11 +52,6 @@ export class BrowserKV implements KV {
 
 const CHUNK = 40_000
 
-/**
- * Crash-safe chunked document storage on top of any KV:
- * writes the new copy into the inactive slot, then flips a pointer key.
- * A torn write leaves the previous complete copy readable.
- */
 export class ChunkedDoc {
   constructor(
     private kv: KV,

@@ -6,7 +6,6 @@ import { Sheet, asset } from '../components/common'
 import { questIconPath } from '../art/questIcons'
 import { openTalk } from '../talk'
 
-/** “Plan my day”: the local plan (labelled), one-tap booking of focus blocks, replies waiting, and AI refinement when available. */
 export function PlanSheet() {
   const s = useApp()
   const p = s.plan
@@ -19,7 +18,7 @@ export function PlanSheet() {
   return (
     <Sheet label="Plan my day" onClose={() => app.closePlan()}>
       <div className="eyebrow">
-        Local plan · {p.day === 'tomorrow' ? 'tomorrow' : 'today'}
+        Plan · {p.day === 'tomorrow' ? 'tomorrow' : 'today'}
         {s.mode === 'demo' ? ' · demo data' : ''}
       </div>
       <h2 style={{ marginTop: 6 }}>{p.day === 'tomorrow' ? 'Tomorrow, sorted' : 'Your day, sorted'}</h2>
@@ -38,7 +37,7 @@ export function PlanSheet() {
                 <span className="plan-t">
                   <b>{f.title}</b>
                   <span className="tiny muted">
-                    {b ? `${formatTime(b.start, s.tz)}–${formatTime(b.end, s.tz)} free` : `${f.minutes} min`} · {f.why}
+                    {b ? `${formatTime(b.start, s.tz)} to ${formatTime(b.end, s.tz)} free` : `${f.minutes} min`} · {f.why}
                   </span>
                 </span>
               </li>
@@ -110,7 +109,7 @@ export function PlanSheet() {
       </div>
       <p className="tiny faint" style={{ marginBottom: 0 }}>
         {calReady ? 'Booking shows every block for one confirmation, then checks each one on your calendar.' : 'Connect Google Calendar in Camp to book focus blocks.'}{' '}
-        {aiReady ? `${c.name} sees the same quests, times and message subjects to refine it.` : 'Refining with AI needs an AI provider on your Questling server (Camp → AI companion brain).'}
+        {aiReady ? `${c.name} sees the same quests, times and message subjects to refine it.` : 'Refining needs the AI. Turn it on in Camp.'}
       </p>
     </Sheet>
   )

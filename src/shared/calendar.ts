@@ -1,7 +1,6 @@
 import { z } from 'zod'
 import { inWindow, parseHHMM, startOfLocalDay, zonedParts, zonedToUtc } from './time'
 
-/** Normalized, minimized calendar event (no attendees, no descriptions). */
 export const CalendarEventSchema = z.object({
   id: z.string().min(1).max(1024),
   calendarId: z.string().min(1).max(256),
@@ -22,7 +21,6 @@ export interface TimeWindow {
   end: number
 }
 
-/** Busy intervals: confirmed/tentative, opaque events. All-day opaque events block the whole window. */
 export function busyIntervals(events: CalendarEvent[]): TimeWindow[] {
   const raw = events
     .filter((e) => e.status !== 'cancelled' && !e.transparent && e.end > e.start)
@@ -37,7 +35,6 @@ export function busyIntervals(events: CalendarEvent[]): TimeWindow[] {
   return merged
 }
 
-/** Active-hours windows (local wall clock, DST-aware) intersecting [from, to). */
 export function activeWindows(from: number, to: number, tz: string, active: { start: string; end: string }): TimeWindow[] {
   const out: TimeWindow[] = []
   let day = startOfLocalDay(from, tz)
@@ -57,10 +54,6 @@ export function activeWindows(from: number, to: number, tz: string, active: { st
   return out
 }
 
-/**
- * Free slots of at least `durationMin` minutes inside active hours, avoiding busy events.
- * Slots start on 5-minute boundaries. Returned windows are the full free gaps.
- */
 export function freeSlots(
   events: CalendarEvent[],
   range: TimeWindow,

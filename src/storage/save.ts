@@ -42,7 +42,6 @@ export function defaultSave(opts: { avatar?: AvatarId; companion?: CompanionId; 
 
 export type LoadOutcome = 'new' | 'loaded' | 'migrated' | 'recovered' | 'reset_corrupt'
 
-/** Ledger is authoritative for rewards: recompute XP/skills from it so they can never disagree. */
 export function reconcileFromLedger(save: SaveV1): SaveV1 {
   const seen = new Set<string>()
   const ledger = save.rewardLedger.filter((r) => (seen.has(r.questId) ? false : (seen.add(r.questId), true)))
@@ -51,18 +50,15 @@ export function reconcileFromLedger(save: SaveV1): SaveV1 {
   const totalXp = ledger.reduce((s, r) => s + r.xp, 0) + training.reduce((s, t) => s + t.xp, 0)
   const skills = { STR: 0, INT: 0, DIS: 0, SOC: 0 }
   for (const r of ledger) if (r.skill) skills[r.skill] += r.skillPoints
-  // Any quest present in the ledger must be completed (reward-bearing state is immutable).
   const quests = save.quests.map((q) =>
     seen.has(q.id) && q.status !== 'completed' && q.status !== 'archived' ? { ...q, status: 'completed' as const, completedAt: q.completedAt ?? q.updatedAt } : q,
   )
   return { ...save, rewardLedger: ledger, quests, player: { ...save.player, totalXp, skills }, ...(save.training ? { training: { ...save.training, done: training } } : {}) }
 }
 
-/** Migrate any known older shape to SaveV1; unknown versions are rejected. */
 export function migrate(raw: unknown): { save: SaveV1; outcome: LoadOutcome } | null {
   if (!raw || typeof raw !== 'object') return null
   const obj = raw as Record<string, unknown>
-  // v0 = pre-release prototype shape: { xp, quests, companionId } (documented for completeness)
   if (obj.version === 0 || (obj.version === undefined && 'xp' in obj)) {
     const base = defaultSave({ companion: (obj.companionId as CompanionId) ?? 'grumpy' })
     const quests = Array.isArray(obj.quests) ? obj.quests.map((q) => QuestSchema.safeParse(q)).filter((r) => r.success).map((r) => r.data) : []
@@ -71,7 +67,6 @@ export function migrate(raw: unknown): { save: SaveV1; outcome: LoadOutcome } | 
   if (obj.version !== 1) return null
   const parsed = SaveV1Schema.safeParse(obj)
   if (parsed.success) return { save: reconcileFromLedger(parsed.data), outcome: 'loaded' }
-  // Partial salvage: keep every valid record, default the rest.
   const base = defaultSave()
   const salvage = <T>(arr: unknown, schema: { safeParse: (x: unknown) => { success: boolean; data?: T } }): T[] =>
     Array.isArray(arr) ? (arr.map((x) => schema.safeParse(x)).filter((r) => r.success).map((r) => r.data) as T[]) : []

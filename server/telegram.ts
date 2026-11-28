@@ -5,32 +5,12 @@ import { completeDirectLink, type TaskSession } from './tasks'
 import type { Capture, InboxItem } from '../src/shared/messages'
 import type { DigestChannel } from '../src/shared/notes'
 
-/**
- * Telegram through the user's OWN bot — no Questling-wide bot, no stored accounts.
- *
- *  - The user creates a bot with @BotFather and pastes its token on the external-browser /link page
- *    (never inside the glasses app). The token lives only in this process's memory for ≤ 12 h.
- *  - Bot mode (no setup beyond the token): direct messages to the bot, and group messages that
- *    @mention the bot or reply to it. Replies are sent by the bot.
- *  - Business mode (Bot API "business connections", no Premium needed since May 2026): when the user
- *    connects the bot under Telegram → Settings → Telegram Business → Chatbots with “reply” rights,
- *    the bot receives the user's own private chats and can reply AS the user within 24 h of an
- *    incoming message. Telegram's own settings decide which chats the bot may see.
- *  - Updates are pulled on demand with getUpdates (no webhook, no background job) and kept in a
- *    small in-memory buffer (≤ 50 messages, ≤ 3 days) because Telegram does not keep them after
- *    they are confirmed. Nothing is written to disk.
- *  - Telegram's Bot API puts the token in the request path; it is only ever sent to the Telegram
- *    API base, never logged, never returned to the client.
- */
-
 export const TELEGRAM_TOKEN_RE = /^\d{5,12}:[A-Za-z0-9_-]{30,64}$/
 const BUFFER_MAX = 50
 const KEEP_MS = 3 * 86400_000
 const BUSINESS_REPLY_WINDOW_MS = 24 * 3600_000
 const ALLOWED_UPDATES = ['message', 'channel_post', 'business_connection', 'business_message']
-/** the shared bot also needs to know who added it to a channel or group */
 const SHARED_UPDATES = [...ALLOWED_UPDATES, 'my_chat_member']
-/** channel digest: channels where the bot is an admin, groups it is in — memory only, bounded */
 const FEED_CHATS = 20
 const FEED_POSTS = 30
 const FEED_KEEP_MS = 2 * 86400_000
@@ -52,12 +32,9 @@ export interface TelegramState {
   offset: number
   items: Map<string, TgItem>
   connections: Map<string, TgConnection>
-  /** “/quest …” notes sent to the bot, kept until the app acknowledges them */
   captures?: Map<string, Capture>
-  /** shared Questling bot: the Telegram user this session belongs to, and their routed updates */
   ownerId?: number
   pending?: unknown[]
-  /** recent posts of channels and groups the bot can read, for the digest */
   feed?: Map<number, { title: string; kind: 'channel' | 'group'; posts: Array<{ id: number; text: string; at: number }> }>
 }
 const CAPTURE_RE = /^\/(quest|todo|q)(@\w+)?\s+([\s\S]{1,200})$/i
@@ -84,7 +61,6 @@ const TgBusinessConnection = z
     date: z.number(),
     is_enabled: z.boolean(),
     rights: z.object({ can_reply: z.boolean().optional() }).passthrough().optional(),
-    /** pre-9.0 field, still accepted */
     can_reply: z.boolean().optional(),
   })
   .passthrough()
@@ -101,7 +77,6 @@ function name(u: { first_name?: string; last_name?: string; username?: string } 
   return clip(n || (u?.username ? `@${u.username}` : fallback), 80)
 }
 
-/** One Bot API call. Errors are mapped to stable codes; Telegram's description is never echoed (it can quote input). */
 export async function tgCall(cfg: ServerConfig, token: string, method: string, body: Record<string, unknown> = {}): Promise<unknown> {
   if (!TELEGRAM_TOKEN_RE.test(token)) throw new HttpError(400, 'telegram_token_invalid')
   let r: Response
@@ -121,7 +96,6 @@ export async function tgCall(cfg: ServerConfig, token: string, method: string, b
   throw new HttpError(502, 'telegram_error')
 }
 
-/** Validates a pasted bot token: the bot must exist and must not have a webhook (getUpdates would fail). */
 export async function inspectBot(cfg: ServerConfig, token: string): Promise<{ botId: number; username: string; businessReady: boolean }> {
   const me = z
     .object({ id: z.number(), is_bot: z.boolean().optional(), username: z.string().optional(), can_connect_to_business: z.boolean().optional() })
@@ -185,7 +159,6 @@ function addToFeed(st: TelegramState, m: TgMessageT, kind: 'channel' | 'group', 
   let chat = st.feed.get(m.chat.id)
   if (!chat) {
     if (st.feed.size >= FEED_CHATS) {
-      // drop the quietest chat (oldest latest post)
       const oldest = [...st.feed.entries()].sort((x, y) => (x[1].posts[0]?.at ?? 0) - (y[1].posts[0]?.at ?? 0))[0]
       if (oldest) st.feed.delete(oldest[0])
     }
@@ -198,11 +171,9 @@ function addToFeed(st: TelegramState, m: TgMessageT, kind: 'channel' | 'group', 
   chat.posts.length = Math.min(chat.posts.length, FEED_POSTS)
 }
 
-/** Pulls new updates from Telegram into the in-memory buffers (inbox, captures, digest feed). */
 async function pull(cfg: ServerConfig, s: TaskSession, st: TelegramState, now: number) {
   let updates: unknown[]
   if (st.ownerId) {
-    // shared bot: one poller for everyone, updates routed to their owner's session
     await telegramSharedTick(cfg, now)
     updates = st.pending ?? []
     st.pending = []
@@ -225,7 +196,6 @@ async function pull(cfg: ServerConfig, s: TaskSession, st: TelegramState, now: n
       const conn = await connectionFor(cfg, s, st, bm.business_connection_id)
       if (!conn || !conn.enabled) continue
       if (bm.from?.id === conn.userId) {
-        // the user answered in Telegram itself: that chat no longer needs them
         for (const [k, v] of st.items) if (v.chatId === bm.chat.id && v.item.at <= bm.date * 1000) st.items.delete(k)
         continue
       }
@@ -242,14 +212,12 @@ async function pull(cfg: ServerConfig, s: TaskSession, st: TelegramState, now: n
     const m = u.data.message
     if (m && m.from?.id !== st.botId) {
       const isPrivate = m.chat.type === 'private'
-      // capture: “/quest Call the bank” in a DM to the bot becomes a quest suggestion (never a write by itself)
       const cap = isPrivate && m.text ? CAPTURE_RE.exec(m.text.trim()) : null
       if (cap) {
         st.captures ??= new Map()
         if (st.captures.size < 20) st.captures.set(`${m.chat.id}:${m.message_id}`, { id: `${m.chat.id}:${m.message_id}`, text: clip(cap[3]!, 200), from: name(m.from), at: m.date * 1000 })
         continue
       }
-      // shared bot: your own DMs to it are only for /quest capture
       if (isPrivate && st.ownerId) continue
       if (!isPrivate) addToFeed(st, m, 'group', now)
       if (!isPrivate && !mentionsBot(st, m)) continue
@@ -263,17 +231,14 @@ async function pull(cfg: ServerConfig, s: TaskSession, st: TelegramState, now: n
   }
 }
 
-/** Pulls new updates into the buffer and returns the current inbox (newest first) and pending captures. */
 export async function telegramList(cfg: ServerConfig, s: TaskSession, now = Date.now(), ack: string[] = []): Promise<{ items: InboxItem[]; label: string; captures: Capture[] }> {
   const st = s.telegram
   if (!st) throw new HttpError(400, 'wrong_connection_kind')
   for (const id of ack) st.captures?.delete(id)
   await pull(cfg, s, st, now)
-  // bounded, expiring buffer
   for (const [k, v] of st.items) if (now - v.item.at > KEEP_MS) st.items.delete(k)
   const sorted = [...st.items.values()].sort((a, b) => b.item.at - a.item.at)
   for (const v of sorted.slice(BUFFER_MAX)) st.items.delete(v.item.id)
-  // refresh the 24-hour business reply window on every read
   const items = sorted.slice(0, BUFFER_MAX).map((v) => {
     if (!v.businessConnectionId) return v.item
     const c = st.connections.get(v.businessConnectionId)
@@ -303,13 +268,11 @@ export async function telegramReply(cfg: ServerConfig, s: TaskSession, messageId
       ...(it.businessConnectionId ? { business_connection_id: it.businessConnectionId } : {}),
     }),
   )
-  // verified by the provider: Telegram returns the stored message; it must be in the same chat with the approved text
   if (!sent.success || sent.data.chat.id !== it.chatId || (sent.data.text !== undefined && sent.data.text !== body)) throw new HttpError(502, 'message_send_unverified')
   st.items.delete(messageId)
   return { id: `${it.chatId}:${sent.data.message_id}`, to: it.item.from, at: sent.data.date * 1000 }
 }
 
-/** Channel digest: the channels and groups the bot can read, latest post first (up to 10 posts each). */
 export async function telegramDigest(cfg: ServerConfig, s: TaskSession, now = Date.now()): Promise<DigestChannel[]> {
   const st = s.telegram
   if (!st) throw new HttpError(400, 'wrong_connection_kind')
@@ -319,13 +282,6 @@ export async function telegramDigest(cfg: ServerConfig, s: TaskSession, now = Da
     .map(([id, c]) => ({ id: String(id), title: c.title, kind: c.kind, posts: c.posts.slice(0, 10).map((p) => ({ text: p.text, at: p.at })) }))
 }
 
-// ---------------------------------------------------------------- shared Questling bot (TELEGRAM_BOT_TOKEN)
-/*
- * One bot run by the server. A user connects by opening t.me/<bot>?start=<link code> and pressing Start;
- * the bot then routes updates to that user's session only: their DMs (/quest), their Business chats,
- * and channels/groups they added the bot to. Everything stays in memory; updates for people without
- * an active session are dropped.
- */
 interface Hub {
   botId: number
   botUsername: string
@@ -342,7 +298,6 @@ export function resetTelegramHubForTests() {
   hub = null
 }
 
-/** The shared bot's username (for the t.me link), after checking the token once. */
 export async function sharedBot(cfg: ServerConfig): Promise<{ username: string }> {
   if (!cfg.telegram.sharedToken) throw new HttpError(404, 'telegram_shared_off')
   if (!hub) {
@@ -359,7 +314,6 @@ export function unregisterSharedTelegram(st: TelegramState) {
   if (hub && st.ownerId && hub.owners.get(st.ownerId) === st) hub.owners.delete(st.ownerId)
 }
 
-/** Pull the shared bot's updates once and route them. Also completes “/start <code>” links. */
 export async function telegramSharedTick(cfg: ServerConfig, now = Date.now()): Promise<void> {
   if (!cfg.telegram.sharedToken) return
   await sharedBot(cfg)

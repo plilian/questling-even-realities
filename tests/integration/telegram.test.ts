@@ -38,7 +38,6 @@ async function link(tok: string): Promise<string> {
   const start = await call('/api/connect/start', { method: 'POST', body: JSON.stringify({ provider: 'telegram' }), token: tok })
   expect(start.status).toBe(200)
   const { linkId, pollSecret, userCode } = start.body as Record<string, string>
-  // the shared /link page shows a token form for Telegram instead of an OAuth redirect
   const page = await call(`/api/auth/start?code=${encodeURIComponent(userCode!)}`)
   expect(page.status).toBe(200)
   expect(page.text).toContain('action="/api/auth/telegram"')
@@ -91,7 +90,7 @@ describe('Telegram link (own bot token on the /link page)', () => {
   it('the /link token form is only shown for Telegram codes and the form needs a valid pending code', async () => {
     const r = await form('ZZZZ-ZZZZ', FAKE_BOT_TOKEN)
     expect(r.text).toContain('expired')
-    expect(tg.calls).toEqual([]) // never touched Telegram without a valid code
+    expect(tg.calls).toEqual([])
   })
 
   it('reports configuration in /api/status and can be switched off', async () => {
@@ -116,7 +115,6 @@ describe('Telegram bot mode', () => {
     expect(items.find((i) => i.from === 'Alice')).toMatchObject({ provider: 'telegram', where: '@questling_test_bot', canReply: true, important: true })
     expect(items.find((i) => i.from === 'Bob')).toMatchObject({ where: 'Launch crew', preview: '@questling_test_bot is the venue confirmed?' })
     expect(JSON.stringify(list.body)).not.toContain(FAKE_BOT_TOKEN)
-    // updates are confirmed with the next offset; the buffer keeps them for the inbox
     const again = await call('/api/messages', { token: tok, link: h })
     expect((again.body.items as unknown[]).length).toBe(3)
 
@@ -130,7 +128,6 @@ describe('Telegram bot mode', () => {
     const replay = await call('/api/messages/reply', { method: 'POST', token: tok, link: h, body: JSON.stringify(body) })
     expect(replay.body.reconciled).toBe(true)
     expect(tg.sent).toHaveLength(1)
-    // answered messages leave the inbox
     expect(((await call('/api/messages', { token: tok, link: h })).body.items as unknown[]).length).toBe(2)
   })
 
@@ -173,7 +170,6 @@ describe('Telegram Business mode (replies as the user)', () => {
     const late = await call('/api/messages/reply', { method: 'POST', token: tok, link: h, body: JSON.stringify({ proposalId: 'prop_business00000002', messageId: old.id, body: 'Sorry, late.' }) })
     expect(late.status).toBe(403)
     expect(late.body.error).toBe('telegram_reply_window_closed')
-    // the owner answers Jonas in Telegram itself → no longer pending in Questling
     tg.businessMessage({ connection: 'bc1', chatId: 9002, fromId: OWNER, first: 'Owner', text: 'Approved', ageSec: 1 })
     list = await call('/api/messages', { token: tok, link: h })
     items = list.body.items as Array<Record<string, unknown>>
@@ -214,7 +210,7 @@ describe('Telegram capture', () => {
     const id = (r.body.captures as Array<{ id: string }>)[0]!.id
     expect(((await call('/api/messages', { token: tok, link: h })).body.captures as unknown[]).length).toBe(1)
     expect(((await call(`/api/messages?ack=${encodeURIComponent(id)}`, { token: tok, link: h })).body.captures as unknown[]).length).toBe(0)
-    expect(tg.sent).toHaveLength(0) // capturing never writes to Telegram
+    expect(tg.sent).toHaveLength(0)
   })
 })
 
@@ -240,10 +236,8 @@ describe('Telegram channel digest', () => {
     expect(JSON.stringify(d.body)).not.toContain('private note to the bot')
     expect(JSON.stringify(d.body)).not.toContain(FAKE_BOT_TOKEN)
     expect(tg.bodies.find((c) => c.method === 'getUpdates')!.body.allowed_updates).toContain('channel_post')
-    // the digest pull did not lose inbox messages: the DM and the mention are still there
     const inbox = (await call('/api/messages', { token: tok, link: h })).body.items as Array<{ from: string }>
     expect(inbox.map((i) => i.from).sort()).toEqual(['Alice', 'Cleo'])
-    // reading the digest again keeps the posts (buffer), without duplicates
     const again = (await call('/api/messages/digest', { token: tok, link: h })).body.channels as Array<{ posts: unknown[] }>
     expect(again.map((c) => c.posts.length)).toEqual([2, 2])
     expect(tg.sent).toHaveLength(0)
@@ -266,7 +260,7 @@ describe('Shared Questling bot: connect with one tap (Start)', () => {
     const { linkId, pollSecret, userCode } = start.body as Record<string, string>
     const page = await call(`/api/auth/start?code=${encodeURIComponent(userCode!)}`)
     expect(page.text).toContain(`https://t.me/questling_test_bot?start=${userCode}`)
-    expect(page.text).not.toContain('BotFather') // nothing to create, no token to paste
+    expect(page.text).not.toContain('BotFather')
     const poll = () => call('/api/connect/poll', { method: 'POST', body: JSON.stringify({ linkId, pollSecret }), token: tok })
     expect((await poll()).body.status).toBe('pending')
     tg.message({ chatId: ownerId, fromId: ownerId, first, text: `/start ${userCode}` })
@@ -302,7 +296,6 @@ describe('Shared Questling bot: connect with one tap (Start)', () => {
     expect(((await call('/api/messages/digest', { token: b, link: hb })).body.channels as Array<{ title: string }>).map((c) => c.title)).toEqual(['Ben News'])
     expect((await call('/api/messages/digest', { token: a, link: ha })).body.channels).toEqual([])
     expect(JSON.stringify([la.body, lb.body])).not.toMatch(/Stranger|unrouted|hello bot/)
-    // Ana answers her client as herself, through the shared bot's Business connection
     const r = await call('/api/messages/reply', { method: 'POST', body: JSON.stringify({ proposalId: 'prop_SHAREDBOT01', messageId: aItems[0]!.id, body: 'Yes, 3 works.' }), token: a, link: ha })
     expect(r.status).toBe(200)
     expect(tg.sent[tg.sent.length - 1]).toMatchObject({ business_connection_id: 'bcA', chat_id: 9101, text: 'Yes, 3 works.' })

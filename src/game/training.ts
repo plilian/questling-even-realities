@@ -1,7 +1,3 @@
-/**
- * Training: the tutorial IS part of the RPG. Seven short steps teach the assistant
- * by doing it for real; each awards XP once (recorded in save.training, never in the quest ledger).
- */
 export const TRAINING_STEPS = [
   { id: 'meet', title: 'Meet your companion', how: 'Tap your companion in the Today scene to open the conversation.', xp: 10 },
   { id: 'plan', title: 'Plan your day', how: 'Tap “Plan my day”. You get your three things, when they fit, and who is waiting.', xp: 20 },

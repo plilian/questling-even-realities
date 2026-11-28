@@ -1,7 +1,5 @@
 import { z } from 'zod'
 
-/** Shared runtime schemas (client + server). All persisted/untrusted data passes through these. */
-
 export const SKILLS = ['STR', 'INT', 'DIS', 'SOC'] as const
 export type Skill = (typeof SKILLS)[number]
 export const SKILL_LABELS: Record<Skill, string> = {
@@ -105,7 +103,6 @@ export const TurnSchema = z.object({
   role: z.enum(['user', 'companion']),
   text: z.string().max(600),
   at: ts,
-  // explicit text is never persisted; companion turns store their language tier
   tier: z.enum(['clean', 'mild']).default('clean'),
 })
 export type Turn = z.infer<typeof TurnSchema>
@@ -135,7 +132,6 @@ export const ReminderStateSchema = z.object({
 })
 export type ReminderState = z.infer<typeof ReminderStateSchema>
 
-/** Server-side AI providers (Gemini default; others optional, server-configured). Defined here to avoid an import cycle. */
 export const AI_PROVIDER_IDS = ['gemini', 'openai', 'anthropic', 'openrouter', 'ollama'] as const
 
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)
@@ -150,7 +146,6 @@ export const PreferencesSchema = z.object({
   reducedMotion: z.boolean().default(false),
   proactiveEnabled: z.boolean().default(true),
   timezone: tz.optional(),
-  /** which configured server provider to ask; 'auto' = the server default */
   aiProvider: z.enum(['auto', ...AI_PROVIDER_IDS]).default('auto'),
 })
 export type Preferences = z.infer<typeof PreferencesSchema>
@@ -204,14 +199,12 @@ export const SaveV1Schema = z.object({
   cosmetics: z.object({ unlocked: z.array(z.string().max(40)).max(8), equipped: z.string().max(40).nullable() }).default({ unlocked: [], equipped: null }),
   achievements: z.array(z.string().max(40)).max(8).default([]),
   activeDays: z.array(z.string().max(10)).max(400).default([]),
-  /** Training (tutorial) progress: each step's XP is granted once */
   training: z
     .object({ done: z.array(z.object({ step: z.string().max(24), xp: z.number().int().min(0).max(50), at: ts })).max(20).default([]), hidden: z.boolean().default(false) })
     .prefault({}),
 })
 export type SaveV1 = z.infer<typeof SaveV1Schema>
 
-/** Adult language settings live OUTSIDE the save: never imported or exported. */
 export const AdultSettingsSchema = z.object({
   adultLanguageEnabled: z.boolean().default(false),
   attestedAt: ts.nullable().default(null),

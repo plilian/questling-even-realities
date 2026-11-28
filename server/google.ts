@@ -4,14 +4,6 @@ import { CALENDAR_SCOPE, type ServerConfig } from './config'
 import { HttpError, randomId } from './security'
 import type { CalendarEvent } from '../src/shared/calendar'
 
-/**
- * Google Calendar adapter + external-browser OAuth link flow.
- * - Auth code + PKCE (S256) + single-use state bound to a pairing record.
- * - Tokens live ONLY in this process's memory, bound to an opaque session handle.
- * - access_type=online: no refresh token; sessions expire with the access token.
- * Nothing is persisted; a restart clears every pairing and session.
- */
-
 const LINK_TTL_MS = 10 * 60_000
 const MAX_LINKS = 500
 const MAX_SESSIONS = 500
@@ -34,13 +26,12 @@ interface Session {
   accessToken: string
   expiresAt: number
   scope: string
-  /** idempotency: proposalId -> verified result */
   writes: Map<string, CalendarEvent>
 }
 
 const links = new Map<string, Link>()
-const codes = new Map<string, string>() // userCode -> linkId
-const states = new Map<string, string>() // state -> linkId
+const codes = new Map<string, string>()
+const states = new Map<string, string>()
 const sessions = new Map<string, Session>()
 
 function sweep(now = Date.now()) {
@@ -88,13 +79,11 @@ export function normalizeCode(input: string): string {
   return c.length === 8 ? `${c.slice(0, 4)}-${c.slice(4)}` : ''
 }
 
-/** Build the Google authorization URL for a user code entered in a full browser. */
 export function authorizeUrl(cfg: ServerConfig, rawCode: string, now = Date.now()): string {
   sweep(now)
   const linkId = codes.get(normalizeCode(rawCode))
   const link = linkId ? links.get(linkId) : undefined
   if (!link || link.expiresAt < now || link.tokens) throw new HttpError(404, 'link_code_invalid_or_expired')
-  // a fresh state/verifier per attempt; previous state invalidated
   if (link.state) states.delete(link.state)
   link.state = randomId(24)
   link.verifier = randomId(48)
@@ -158,10 +147,9 @@ export async function handleCallback(cfg: ServerConfig, params: URLSearchParams,
     return { ok: false, message: 'Calendar permission was not granted, so nothing was connected.' }
   }
   link.tokens = { accessToken: tok.data.access_token, expiresAt: now + tok.data.expires_in * 1000 - 60_000, scope: tok.data.scope }
-  return { ok: true, message: 'Calendar connected. Return to Questling — it will finish linking automatically.' }
+  return { ok: true, message: 'Calendar connected. Go back to Questling. It finishes connecting by itself.' }
 }
 
-/** Single-use redemption of a completed link by the originating client (bound by pollSecret). */
 export function pollLink(linkId: string, pollSecret: string, now = Date.now()):
   | { status: 'pending' | 'expired' | 'denied' }
   | { status: 'connected'; sessionHandle: string; expiresAt: number; scope: string } {
@@ -209,8 +197,6 @@ export async function disconnect(cfg: ServerConfig, handle: string | undefined):
   sessions.delete(s.handle)
   return { revoked: await revoke(cfg, s.accessToken) }
 }
-
-// ---------------- Calendar API ----------------
 
 const GEventSchema = z.object({
   id: z.string(),
@@ -273,7 +259,6 @@ export async function listEvents(cfg: ServerConfig, s: Session, from: number, to
     singleEvents: 'true',
     orderBy: 'startTime',
     maxResults: '100',
-    // data minimization: no attendees, descriptions, locations, conference data
     fields: 'items(id,status,summary,transparency,etag,start,end,extendedProperties/private)',
   })
   const r = await gfetch(cfg, s, `/calendars/primary/events?${q}`)
@@ -290,7 +275,6 @@ export async function listEvents(cfg: ServerConfig, s: Session, from: number, to
   return out
 }
 
-/** Calendar event ids must be base32hex [a-v0-9], 5–1024 chars. Derived deterministically from the proposal id. */
 export function eventIdForProposal(proposalId: string): string {
   return 'qst' + createHash('sha256').update(proposalId).digest('hex').slice(0, 40)
 }
@@ -323,15 +307,13 @@ export async function createEvent(cfg: ServerConfig, s: Session, input: z.infer<
     summary: input.title,
     start: { dateTime: new Date(input.start).toISOString(), timeZone: input.timeZone },
     end: { dateTime: new Date(input.end).toISOString(), timeZone: input.timeZone },
-    // no attendees are ever added; app marker for reconciliation
     extendedProperties: { private: { questling: '1' } },
     reminders: { useDefault: true },
   }
   const r = await gfetch(cfg, s, `/calendars/primary/events?sendUpdates=none`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
   let reconciled = false
-  if (r.status === 409) reconciled = true // already created by an earlier attempt — reconcile, never duplicate
+  if (r.status === 409) reconciled = true
   else if (!r.ok) throw new HttpError(502, 'calendar_create_failed')
-  // Verify by reading the event back from the provider.
   const verified = await getEvent(cfg, s, id)
   if (!verified || verified.status === 'cancelled') throw new HttpError(502, 'calendar_create_unverified')
   if (verified.start !== input.start || verified.end !== input.end) {

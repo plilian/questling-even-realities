@@ -1,11 +1,6 @@
 import type { CompanionId, CompanionIntensity, Emotion, RoastIntensity } from '../shared/schema'
 import { allowedTier, type LanguagePolicy, type Line, type Tier } from './policy'
 
-/**
- * Local, deterministic character dialogue (labelled "local dialogue" in the UI).
- * Used for routine proactive notices and as the offline fallback. Gemini handles
- * free conversation. Placeholders: {quest} {minutes} {count} {level} {event} {time} {xp} {item} {skill} {name} {next}
- */
 export type DialogueEvent =
   | 'morning'
   | 'returned'
@@ -137,19 +132,19 @@ const COMMANDER: Table = {
 
 const OPTIMIST: Table = {
   focus_done: { emotion: 'happy', clean: ['Focus time’s up! How did “{quest}” go? Done, or a little more?'] },
-  mail: { emotion: 'happy', clean: ['Ooh, a letter from {from}! “{subject}”.', '{from} wrote to you — “{subject}”. Want to reply?'] },
-  mention: { emotion: 'happy', clean: ['{from} mentioned you in {where}! Someone values your input.', 'You’re wanted in {where} — {from} asked for you!'] },
-  intro: { emotion: 'happy', clean: ['Hi hi! I’m Pip. Every tiny win counts — let’s find yours!'] },
+  mail: { emotion: 'happy', clean: ['Ooh, a letter from {from}! “{subject}”.', '{from} wrote to you: “{subject}”. Want to reply?'] },
+  mention: { emotion: 'happy', clean: ['{from} mentioned you in {where}! Someone values your input.', 'You’re wanted in {where}. {from} asked for you!'] },
+  intro: { emotion: 'happy', clean: ['Hi hi! I’m Pip. Every tiny win counts, so let’s find yours!'] },
   morning: { emotion: 'happy', clean: ['Ready for a new adventure? {count} quests today!', 'Good morning! Let’s start small: {next}.', 'A fresh day! {next} sounds like a great first step.'] },
   returned: { emotion: 'happy', clean: ['You’re back! Let’s pick something easy to start.', 'Yay, welcome back! {next} is waiting.'] },
   overdue: {
     emotion: 'concerned',
-    clean: ['Let’s make the first step smaller for “{quest}”.', '“{quest}” ran late — that’s okay! Five minutes counts.', 'No guilt! Want a tiny first step for “{quest}”?'],
+    clean: ['Let’s make the first step smaller for “{quest}”.', '“{quest}” ran late. That’s okay! Five minutes counts.', 'No guilt! Want a tiny first step for “{quest}”?'],
   },
-  overdue_many: { emotion: 'concerned', clean: ['A few quests ran late — let’s pick the easiest one!'] },
+  overdue_many: { emotion: 'concerned', clean: ['A few quests ran late. Let’s pick the easiest one!'] },
   postponed: { emotion: 'happy', clean: ['New plan, fresh start!', 'Moved it! Future you will be ready.'] },
-  postponed_again: { emotion: 'concerned', clean: ['“{quest}” keeps sliding — let’s shrink it into a tiny quest!'] },
-  meeting: { emotion: 'surprised', clean: ['Meeting soon — “{event}” in {minutes} min. You’ve got this!', '“{event}” at {time}! Quick peek at your notes?'] },
+  postponed_again: { emotion: 'concerned', clean: ['“{quest}” keeps sliding. Let’s shrink it into a tiny quest!'] },
+  meeting: { emotion: 'surprised', clean: ['Meeting soon: “{event}” in {minutes} min. Go shine!', '“{event}” at {time}! Quick peek at your notes?'] },
   free_slot: { emotion: 'happy', clean: ['A little side quest could be fun! {minutes} minutes free for “{quest}”.', 'Free time at {time}! Perfect for “{quest}”.'] },
   started: { emotion: 'happy', clean: ['Ooh, “{quest}” is happening!', 'You started! That’s the hardest part!'] },
   created: { emotion: 'happy', clean: ['New quest: “{quest}”! Exciting!'] },
@@ -166,7 +161,7 @@ const OPTIMIST: Table = {
   stop: { emotion: 'concerned', clean: ['Okay! I’ll be gentler. You can mute me anytime.'] },
   confirm: { emotion: 'thinking', clean: ['Does this look right?'] },
   done: { emotion: 'happy', clean: ['All set and confirmed!'] },
-  cancelled: { emotion: 'idle', clean: ['No problem — nothing changed!'] },
+  cancelled: { emotion: 'idle', clean: ['No problem, nothing changed!'] },
   empty: { emotion: 'happy', clean: ['A blank page! Let’s add a tiny first quest!'] },
 }
 
@@ -203,7 +198,7 @@ const SAGE: Table = {
 }
 
 const SAVAGE: Table = {
-  focus_done: { emotion: 'surprised', clean: ['Timer’s dead. “{quest}” — finished, or are we pretending?'], adult: ['Time’s up. Did you finish “{quest}” or just stare at it like a damn screensaver?'] },
+  focus_done: { emotion: 'surprised', clean: ['Timer’s dead. “{quest}”: finished, or are we pretending?'], adult: ['Time’s up. Did you finish “{quest}” or just stare at it like a damn screensaver?'] },
   mail: {
     emotion: 'surprised',
     clean: ['{from} emailed. “{subject}”. Don’t ghost them.', { t: 'New mail from {from}. Bet you’ll “get to it later.”', roast: 'medium' }],
@@ -228,7 +223,7 @@ const SAVAGE: Table = {
   returned: {
     emotion: 'happy',
     clean: ['Look who wandered back. {count} quests missed you.', { t: 'Back from your side quest of doing nothing? {next}.', roast: 'savage' }],
-    adult: ['Oh, NOW you show up. {count} quests, still waiting. Shit happens — fix it.'],
+    adult: ['Oh, NOW you show up. {count} quests, still waiting. Shit happens. Fix it.'],
   },
   overdue: {
     emotion: 'annoyed',
@@ -263,7 +258,7 @@ const SAVAGE: Table = {
   free_slot: {
     emotion: 'happy',
     clean: ['You’ve got {minutes} minutes. Pick something useful: “{quest}”.', { t: '{minutes} free minutes. Scrolling is not a quest. “{quest}”.', roast: 'medium' }],
-    adult: ['{minutes} free minutes. Don’t piss it away — “{quest}”.'],
+    adult: ['{minutes} free minutes. Don’t piss them away. “{quest}”, now.'],
   },
   started: { emotion: 'happy', clean: ['Oh snap, “{quest}” started. Don’t stall.'], adult: ['Hell yes, “{quest}” is on. Don’t stop now.'] },
   created: { emotion: 'happy', clean: ['“{quest}” added. Now actually do it.'], adult: ['“{quest}” added. Now do the damn thing.'] },
@@ -286,7 +281,7 @@ const SAVAGE: Table = {
   muted: { emotion: 'annoyed', clean: ['Fine. I’ll roast you silently.'] },
   offline: { emotion: 'annoyed', clean: ['AI’s offline. Your excuses aren’t. Local quests still work.'] },
   overload: { emotion: 'surprised', clean: ['Your schedule is a disaster movie. Let’s fix it.'], adult: ['Your schedule is a complete shitshow. Let’s fix it.'] },
-  stop: { emotion: 'concerned', clean: ['Got it. Dialing it down. Mute me anytime — no hard feelings.'] },
+  stop: { emotion: 'concerned', clean: ['Got it. Dialing it down. Mute me anytime, no hard feelings.'] },
   confirm: { emotion: 'thinking', clean: ['Check it. I don’t do takebacks.'] },
   done: { emotion: 'celebrating', clean: ['Done and verified. You’re welcome.'] },
   cancelled: { emotion: 'idle', clean: ['Cancelled. Nothing touched.'] },
@@ -295,41 +290,35 @@ const SAVAGE: Table = {
 
 const TABLE: Record<CompanionId, Table> = { grumpy: GRUMPY, commander: COMMANDER, optimist: OPTIMIST, sage: SAGE, savage: SAVAGE }
 
-/**
- * “Full 18+” (profanity level “uncensored”): the Savage with no filter — heavy
- * swearing, crude adult jokes, booze and bad-decision humour, dirty double meanings. It roasts the
- * TASKS and HABITS, never the person’s body, identity, health or worth; no explicit sex, no slurs,
- * no threats. Only after 18+ self-attestation + opt-in; switching off replaces these lines instantly.
- */
 const SAVAGE_FULL: Partial<Record<DialogueEvent, Entry[]>> = {
   mail: ['Fucking hell, {from} emailed: “{subject}”. Answer it before it breeds into a goddamn meeting.', 'Mail from {from}: “{subject}”. Stop hoarding unread emails like they’re fucking collectibles.'],
   mention: ['{from} is yelling your name in {where}. Get in there and handle your shit.', 'Holy shit, {from} needs you in {where}. Stop pretending your phone died.'],
   morning: [
     'Rise and shine, you gorgeous disaster. {count} quests. First fucking one: {next}.',
-    'Morning. Coffee, pants, {next} — in that order. Move your ass.',
+    'Morning. Coffee, pants, {next}. In that order. Move your ass.',
     'Get up. Your to-do list has been edging you for days. Finish something, for fuck’s sake: {next}.',
   ],
   returned: ['Oh look who crawled back. {count} quests waiting like needy fucking exes. Start with {next}.', 'Back already? Fucking miracle. Now do {next} before you wander off again.'],
   overdue: [
     'Holy fucking procrastination. “{quest}” is overdue. Ten minutes. Go.',
     '“{quest}” is so overdue it’s collecting a goddamn pension. Get your ass in gear.',
-    { t: 'You’ve been flirting with “{quest}” for days. Stop teasing the damn thing and commit — it’s overdue.', roast: 'medium' },
+    { t: 'You’ve been flirting with “{quest}” for days. Stop teasing the damn thing and commit. It’s overdue.', roast: 'medium' },
   ],
-  overdue_many: ['{count} overdue quests. Your backlog looks like a frat house on Sunday morning — total shitshow. Pick one.', '{count} overdue. This isn’t a to-do list, it’s a fucking crime scene. Pick a body.'],
+  overdue_many: ['{count} overdue quests. Your backlog looks like a frat house on Sunday morning. Total shitshow. Pick one.', '{count} overdue. This isn’t a to-do list, it’s a fucking crime scene. Pick a body.'],
   postponed: ['Postponed again? You pull out of deadlines more often than a nervous teenager. Fucking commit.', 'Postponed. Bold. Fucking reckless, but bold. New deadline it is.'],
   postponed_again: ['You’ve blue-balled “{quest}” {count} times now. Split the damn thing.', '{count} postpones. “{quest}” isn’t a quest anymore, it’s a toxic fucking relationship. Split it or dump it.'],
   meeting: ['Meeting in {minutes}. Zip your fly, open the agenda, don’t fuck it up.', '“{event}” at {time}. Look alive, sound smart, bullshit responsibly.'],
-  free_slot: ['{minutes} free minutes. Don’t doomscroll your life away — “{quest}”. Chop fucking chop.', '{minutes} minutes free. Your phone can wait, “{quest}” can’t. Get your shit together.'],
+  free_slot: ['{minutes} free minutes. Don’t doomscroll your life away. “{quest}”. Chop fucking chop.', '{minutes} minutes free. Your phone can wait, “{quest}” can’t. Get your shit together.'],
   started: ['Hell yes, “{quest}” is happening. Don’t you dare tap out halfway.', 'Oh shit, we’re live. “{quest}”. Keep that energy, stud.'],
   created: ['“{quest}” added. Now actually do the fucking thing instead of admiring the list.', '“{quest}” is on the board. Writing it down isn’t foreplay, it’s homework. Do the damn thing.'],
   completed: [
     'HOLY SHIT, you finished “{quest}”! +{xp} XP. Who the hell are you?',
     'Fuck yes. “{quest}” is done. +{xp} XP. Felt good, didn’t it? Don’t answer that.',
-    'Holy shit, done! +{xp} XP. Most satisfying thing you’ve finished all week — and I know about your browser history.',
+    'Holy shit, done! +{xp} XP. Most satisfying thing you’ve finished all week, and I know about your browser history.',
   ],
   level_up: ['LEVEL {level}, motherfucker! The bards are drunk and the goblins are rioting!', 'Level {level}, you sexy little productivity machine. Hot damn.'],
   rest: ['Take a fucking break. Water, stretch, touch grass. Not that kind of grass. Okay, maybe.', 'Break time, damn it. Even goblins need a nap and a stiff drink. Not at work, though.'],
-  daily_review: ['{count} quests done today. Pour yourself something strong — you earned that shit, legend.', '{count} done. Hell of a day. Tomorrow we do it again, hangover or not.'],
+  daily_review: ['{count} quests done today. Pour yourself something strong. You earned that shit, legend.', '{count} done. Hell of a day. Tomorrow we do it again, hangover or not.'],
   boss_damaged: ['{xp} damage! That boss just shit its armor.'],
   boss_defeated: ['Boss is fucking DEAD! Drinks on the guild! Legendary as hell!'],
   unlock: ['{item}? Damn, fancy. You earned that shit.'],
@@ -378,10 +367,6 @@ export interface DialogueResult {
   emotion: Emotion
 }
 
-/**
- * Pick a character line for an event. Deterministic for a given seed (tests),
- * varied across seeds (UI). Always returns a vetted clean variant alongside.
- */
 export function pickLine(
   companion: CompanionId,
   event: DialogueEvent,
@@ -419,7 +404,6 @@ export function pickLine(
   return { line: { text, tier, cleanText, revision: policy.revision, origin: 'local' }, emotion: ev.emotion }
 }
 
-/** All clean lines for a given event (used by tests and the comparison view). */
 export function cleanLinesFor(companion: CompanionId, event: DialogueEvent): string[] {
   return entries(TABLE[companion][event]?.clean, 'savage', 'balanced')
 }

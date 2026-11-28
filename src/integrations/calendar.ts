@@ -30,10 +30,6 @@ export interface CalendarService {
 const ListResp = z.object({ events: z.array(CalendarEventSchema), fetchedAt: z.number() })
 const WriteResp = z.object({ event: CalendarEventSchema, verified: z.literal(true), reconciled: z.boolean() })
 
-/**
- * Live Google Calendar via the Questling proxy. The session handle is held in
- * memory only (never in storage or the save) — reload means re-link.
- */
 export class LiveCalendar implements CalendarService {
   readonly mode = 'live' as const
   private handle: string | null = null
@@ -87,7 +83,7 @@ export class LiveCalendar implements CalendarService {
         if (r.status === 'denied') return this.set({ state: 'permission_missing' })
         if (r.status === 'expired') return this.set({ state: 'disconnected' })
       } catch {
-        /* transient — keep polling until expiry */
+        /* transient, keep polling until expiry */
       }
       this.pollTimer = setTimeout(tick, 2500)
     }
@@ -156,10 +152,6 @@ export class LiveCalendar implements CalendarService {
   }
 }
 
-/**
- * Synthetic calendar for demo mode. Clearly labelled "Demo calendar (synthetic)";
- * never touches a live provider. Writes are local to this in-memory fixture.
- */
 export class DemoCalendar implements CalendarService {
   readonly mode = 'demo' as const
   private events: CalendarEvent[]

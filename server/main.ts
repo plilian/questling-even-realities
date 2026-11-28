@@ -5,10 +5,6 @@ import { config } from './config'
 import { getRuntime, handle } from './app'
 import { messageProvidersConfigured, taskProvidersConfigured } from './tasks'
 
-/**
- * Production entry: serves the built client (dist/) and the stateless API.
- * Put it behind an HTTPS reverse proxy (see docs/DEPLOYMENT.md).
- */
 const cfg = config()
 if (cfg.production && !cfg.accessCodes.length) {
   console.warn('[questling] NODE_ENV=production without ACCESS_CODES: AI and Calendar endpoints will refuse sessions.')
@@ -68,7 +64,6 @@ const server = createServer((req, res) => {
 server.requestTimeout = 30_000
 server.headersTimeout = 15_000
 server.listen(cfg.port, () => {
-  // names only — never keys
   const rt = getRuntime()
   const ai = rt.providers.size ? `${[...rt.providers.keys()].join(', ')} (default ${rt.defaultAi})` : 'not configured'
   const tasks = Object.entries(taskProvidersConfigured(cfg))

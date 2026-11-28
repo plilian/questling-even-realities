@@ -1,6 +1,5 @@
 import type { Difficulty, Skill } from '../shared/schema'
 
-/** Deterministic reward table. AI may propose difficulty; the engine maps it. */
 export const REWARDS: Record<Difficulty, { xp: number; skillPoints: number }> = {
   easy: { xp: 20, skillPoints: 1 },
   normal: { xp: 40, skillPoints: 2 },
@@ -15,21 +14,17 @@ export function rewardFor(difficulty: Difficulty, skill: Skill | null): { xp: nu
   return { xp: r.xp, skillPoints: skill ? r.skillPoints : 0 }
 }
 
-/** XP required to go from level L to L+1. */
 export function xpToNext(level: number): number {
   return 100 + 50 * (level - 1)
 }
 
 export interface LevelInfo {
   level: number
-  /** XP accumulated inside the current level */
   into: number
-  /** XP needed to complete the current level */
   need: number
   totalXp: number
 }
 
-/** Level derived from cumulative XP by subtracting thresholds sequentially (no overflow lost). */
 export function levelInfo(totalXp: number): LevelInfo {
   let xp = Math.max(0, Math.floor(totalXp))
   let level = 1
@@ -40,7 +35,6 @@ export function levelInfo(totalXp: number): LevelInfo {
   return { level, into: xp, need: xpToNext(level), totalXp: Math.max(0, Math.floor(totalXp)) }
 }
 
-/** Total XP required to reach `level` from zero. */
 export function totalXpForLevel(level: number): number {
   let t = 0
   for (let l = 1; l < level; l++) t += xpToNext(l)
@@ -49,7 +43,6 @@ export function totalXpForLevel(level: number): number {
 
 export const BOSS_MAX_HP = 1000
 
-/** Damage per milestone: floor(1000/n), remainder on the final milestone (fixed order). */
 export function bossDamageSplit(n: number): number[] {
   if (n < 1) return []
   const base = Math.floor(BOSS_MAX_HP / n)

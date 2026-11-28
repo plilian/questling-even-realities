@@ -44,9 +44,7 @@ export interface Notice {
   solicited: boolean
   critical: boolean
   covers?: string[]
-  /** short reward summary for celebrations */
   reward?: { xp: number; skill: string | null; skillPoints: number; level?: number; items: string[] }
-  /** play the companion's signature reaction sequence */
   react: boolean
 }
 
@@ -131,7 +129,6 @@ export function noticeFromCandidate(
     case 'MESSAGE_RECEIVED': {
       const m = c.message!
       event = m.provider === 'gmail' ? 'mail' : 'mention'
-      // third-party text: short, and the whole line still goes through final-render language validation
       vars.from = m.from.slice(0, 40)
       vars.subject = m.title.length > 60 ? `${m.title.slice(0, 59)}…` : m.title
       vars.where = (m.provider === 'telegram' && m.where.startsWith('@') ? 'Telegram' : m.where).slice(0, 40)
@@ -157,7 +154,6 @@ export function noticeFromCandidate(
   }
 }
 
-/** Coalesce domain events into a single celebration notice (quest complete + level-up + unlocks). */
 export function celebrationFromEvents(
   events: DomainEvent[],
   companion: CompanionId,
@@ -214,7 +210,6 @@ export function celebrationFromEvents(
   }
 }
 
-/** A simple solicited info line (confirmation results, mute acknowledgement, offline notice). */
 export function infoNotice(companion: CompanionId, ev: DialogueEvent, vars: DialogueVars, policy: LanguagePolicy, now: number): Notice {
   const { line, emotion } = pickLine(companion, ev, vars, policy, { seed: `${ev}:${now}` })
   return {

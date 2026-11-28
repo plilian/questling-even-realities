@@ -2,12 +2,6 @@ import { createHash } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 
-/**
- * Contract fake of the Google OAuth token/revoke endpoints and Calendar v3 events
- * endpoints used by Questling. Implements the behaviours the adapter relies on:
- * PKCE verification, client-supplied event IDs (409 on duplicate), etags + If-Match (412),
- * 401 for revoked tokens, field-less JSON.
- */
 export interface FakeEvent {
   id: string
   summary: string
@@ -80,7 +74,6 @@ export class FakeGoogle {
           const min = Date.parse(url.searchParams.get('timeMin')!)
           const max = Date.parse(url.searchParams.get('timeMax')!)
           const items = [...this.events.values()].filter((e) => Date.parse(e.end.dateTime) > min && Date.parse(e.start.dateTime) < max)
-          // emulate `fields`: omit attendees/description when fields param present
           const fields = url.searchParams.get('fields')
           return send(200, { items: fields ? items.map(({ attendees: _a, description: _d, ...rest }) => rest) : items })
         }

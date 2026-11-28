@@ -3,20 +3,8 @@ import type { ServerConfig } from './config'
 import { GeminiProvider, type AiFailure, type AiProvider, type AiResult } from './gemini'
 import { buildSystemInstruction, buildUserContent } from './prompt'
 
-/**
- * Optional AI providers. Gemini stays the default.
- * Every provider:
- *  - runs on the server only; keys and base URLs come from the server environment, never the client,
- *  - receives the same trusted system policy and the same minimized <data> context,
- *  - must return the same JSON contract, which is validated with Zod before anything reaches the app,
- *  - can only PROPOSE actions; the app still asks the user to confirm every write.
- * Nothing here stores prompts, replies or audio.
- */
-
 const MAX_OUTPUT_TOKENS = 1500
 
-/** OpenAI strict structured outputs need additionalProperties:false and every key listed as required.
- *  Our optional keys are already nullable, so this keeps the same meaning. */
 export function strictJsonSchema(node: unknown): unknown {
   if (Array.isArray(node)) return node.map(strictJsonSchema)
   if (!node || typeof node !== 'object') return node
@@ -31,7 +19,6 @@ export function strictJsonSchema(node: unknown): unknown {
 
 const SCHEMA_HINT = `\nOUTPUT FORMAT: reply with ONE JSON object (no markdown, no prose) that matches this JSON Schema exactly:\n${JSON.stringify(GEMINI_RESPONSE_JSON_SCHEMA)}`
 
-/** Parse model text into the validated contract. Tolerates a ```json fence from looser models. */
 export function parseModelText(text: string | null | undefined): AiResult {
   if (!text) return { ok: false, error: 'invalid_output' }
   const cleaned = text
@@ -70,7 +57,6 @@ function httpFailure(status: number): AiFailure {
   return 'upstream_error'
 }
 
-/** Text-only providers answer voice by transcribing first (OpenAI) or are routed to an audio-capable provider. */
 function transcriptOnly(req: AiRequest, transcript: string): AiRequest {
   return { ...req, mode: 'chat', audio: undefined, message: transcript.slice(0, 500) }
 }
@@ -88,8 +74,6 @@ function unclearVoice(): AiResponse {
     droppedActions: 0,
   }
 }
-
-// ----------------------------------------------------------------- OpenAI-compatible (OpenAI, OpenRouter)
 
 interface CompatOptions {
   id: 'openai' | 'openrouter'
@@ -128,7 +112,6 @@ export class OpenAICompatProvider implements AiProvider {
     }
     const r = await postJson(`${this.o.baseUrl}/chat/completions`, { authorization: `Bearer ${this.o.apiKey}`, ...(this.o.extraHeaders ?? {}) }, body, signal)
     if ('failure' in r) return { ok: false, error: r.failure }
-    // a model/route without json_schema support answers 400/404/422: retry once with plain JSON mode
     if (structured === 'schema' && (r.status === 400 || r.status === 404 || r.status === 422)) return { retry: true }
     if (r.status < 200 || r.status >= 300) return { ok: false, error: httpFailure(r.status) }
     const choice = (r.body as { choices?: Array<{ finish_reason?: string; message?: { content?: string | null; refusal?: string | null } }> })?.choices?.[0]
@@ -171,8 +154,6 @@ export class OpenAICompatProvider implements AiProvider {
   }
 }
 
-// ----------------------------------------------------------------- Anthropic (Messages API, forced tool call)
-
 export class AnthropicProvider implements AiProvider {
   readonly id = 'anthropic' as const
   readonly audio = false
@@ -203,8 +184,6 @@ export class AnthropicProvider implements AiProvider {
   }
 }
 
-// ----------------------------------------------------------------- Ollama (self-hosted, native /api/chat with JSON-schema format)
-
 export class OllamaProvider implements AiProvider {
   readonly id = 'ollama' as const
   readonly audio = false
@@ -232,8 +211,6 @@ export class OllamaProvider implements AiProvider {
   }
 }
 
-// ----------------------------------------------------------------- registry
-
 export function buildProviders(cfg: ServerConfig): Map<AiProviderId, AiProvider> {
   const m = new Map<AiProviderId, AiProvider>()
   if (cfg.geminiApiKey) m.set('gemini', new GeminiProvider(cfg.geminiApiKey, cfg.geminiModel))
@@ -248,7 +225,6 @@ export function buildProviders(cfg: ServerConfig): Map<AiProviderId, AiProvider>
         model: cfg.openrouter.model,
         baseUrl: cfg.openrouter.baseUrl,
         extraHeaders: { 'HTTP-Referer': cfg.appBaseUrl, 'X-Title': 'Questling' },
-        // only route to upstream endpoints that honour response_format
         extraBody: { provider: { require_parameters: true } },
       }),
     )
@@ -262,7 +238,6 @@ export function defaultProviderId(providers: Map<AiProviderId, AiProvider>, pref
   return null
 }
 
-/** Pick the provider for one request. Voice on a text-only provider is routed to an audio-capable one and reported. */
 export function resolveProvider(
   providers: Map<AiProviderId, AiProvider>,
   defaultId: AiProviderId | null,

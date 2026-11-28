@@ -16,7 +16,6 @@ from PIL import Image
 OUT = Path(__file__).resolve().parent.parent / 'public' / 'assets' / 'frames'
 SIZE, PERIOD = 192, 96
 
-
 def periodic_noise_1d(n, rng, amp, octaves=((1, 1.0), (2, 0.55), (5, 0.35), (11, 0.22), (23, 0.12))):
     x = np.arange(n)
     out = np.zeros(n)
@@ -25,7 +24,6 @@ def periodic_noise_1d(n, rng, amp, octaves=((1, 1.0), (2, 0.55), (5, 0.35), (11,
         out += w * np.sin(2 * math.pi * k * x / PERIOD + phase)
     out /= sum(w for _, w in octaves)
     return out * amp
-
 
 def periodic_noise_2d(rng, terms=28):
     y, x = np.mgrid[0:SIZE, 0:SIZE]
@@ -40,34 +38,27 @@ def periodic_noise_2d(rng, terms=28):
     out /= out.max()
     return out
 
-
 def make(name, seed, base=(234, 223, 194), base2=(222, 207, 170), inset=9, amp=4.5, burn=14):
     rng = random.Random(seed)
     nrng = np.random.RandomState(seed)
-    # torn edge offsets (distance from the tile border to the paper), periodic along each side
     top = inset + periodic_noise_1d(SIZE, rng, amp)
     bottom = inset + periodic_noise_1d(SIZE, rng, amp)
     left = inset + periodic_noise_1d(SIZE, rng, amp)
     right = inset + periodic_noise_1d(SIZE, rng, amp)
     y, x = np.mgrid[0:SIZE, 0:SIZE].astype(float)
-    # signed distance-ish to the torn boundary (positive inside the paper)
     d = np.minimum.reduce([y - top[x.astype(int)], (SIZE - 1 - y) - bottom[x.astype(int)], x - left[y.astype(int)], (SIZE - 1 - x) - right[y.astype(int)]])
     alpha = np.clip(d + 0.8, 0, 1)
-    # paper body: two-tone mottling + fine fibres + speckles
     mott = periodic_noise_2d(rng)
     fib = periodic_noise_2d(rng, terms=60)
     t = 0.55 * mott + 0.45 * fib
     col = np.zeros((SIZE, SIZE, 3))
     for c in range(3):
         col[..., c] = base[c] * (1 - t) + base2[c] * t
-    # aged, slightly burnt edge band
     edge = np.clip(1 - d / burn, 0, 1) ** 1.6
     burnt = np.array([150, 112, 60])
     col = col * (1 - 0.55 * edge[..., None]) + burnt * (0.55 * edge[..., None])
-    # darker lip right at the tear
     lip = np.clip(1 - d / 2.2, 0, 1)
     col = col * (1 - 0.35 * lip[..., None]) + np.array([112, 80, 40]) * (0.35 * lip[..., None])
-    # periodic speckles
     for _ in range(140):
         sx, sy = nrng.randint(0, PERIOD), nrng.randint(0, PERIOD)
         r = nrng.uniform(0.4, 1.3)
@@ -81,7 +72,6 @@ def make(name, seed, base=(234, 223, 194), base2=(222, 207, 170), inset=9, amp=4
     OUT.mkdir(parents=True, exist_ok=True)
     Image.fromarray(img, 'RGBA').save(OUT / f'{name}.png', optimize=True)
     print('wrote', OUT / f'{name}.png')
-
 
 if __name__ == '__main__':
     make('paper_page', 7)

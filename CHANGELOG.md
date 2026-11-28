@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.0 — Heads Up build week (Nov 23–29, 2026)
+## 1.0.0, Heads Up build week (Nov 23 to 29, 2026)
 
 **Glasses (Even Hub SDK, official simulator)**
 - Glanceable home: next meeting · next quest · who needs you · progress.
@@ -10,7 +10,7 @@
 - Quest journal, quest detail, completion celebration, character sheet, push-to-talk voice.
 
 **Phone (WebView)**
-- Four tabs — Today, Quest Journal, Character, Camp — and a conversation sheet with the companion.
+- Four tabs (Today, Quest Journal, Character, Camp) and a conversation sheet with the companion.
 - Training: seven real steps under the XP bar that teach the assistant by doing it.
 - Five companions with 8 expressions and reaction animations, each with its own voice and way of solving the same problem.
 - 18+ Language Mode for the Savage: off by default, adult attestation, *Strong* and *Full 18+* tiers, instant clean switch-off.
@@ -30,5 +30,5 @@
 - AI: Gemini by default; optional OpenAI, Claude (Anthropic), OpenRouter or Ollama. Every action is a validated proposal you confirm.
 
 **Quality**
-- 163 unit/integration tests, 33 browser end-to-end checks, a 25-step scripted run in the official simulator with 0 errors.
+- 171 unit/integration tests, 33 browser end-to-end checks, a 25-step scripted run in the official simulator with 0 errors.
 - Glasses list rows are clipped by UTF-8 bytes to the SDK's 63-byte limit (found in the simulator).

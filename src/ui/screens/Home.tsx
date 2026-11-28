@@ -7,6 +7,7 @@ import { finalizeLine } from '../../companion/policy'
 import { Scene } from '../components/overlays'
 import { Entry, Icon, QuestMeta, XpPips, asset, shortDate } from '../components/common'
 import { questIconPath } from '../art/questIcons'
+import { friendly } from '../../shared/friendly'
 
 const SKILL_NAMES = { STR: 'Strength', INT: 'Intellect', DIS: 'Discipline', SOC: 'Social' } as const
 import type { Tab } from '../App'
@@ -222,7 +223,7 @@ export function Home({ go }: { go: (t: Tab) => void }) {
 
       <div className="section">
         <h3>Agenda</h3>
-        <span className="tiny faint">{s.mode === 'demo' ? 'Synthetic calendar' : calConnected ? 'Google Calendar' : ''}</span>
+        <span className="tiny faint">{s.mode === 'demo' ? 'Demo calendar' : calConnected ? 'Google Calendar' : ''}</span>
       </div>
       {!calConnected ? (
         <div className="panel row">
@@ -251,7 +252,7 @@ export function Home({ go }: { go: (t: Tab) => void }) {
           {s.calendar.fetchedAt && (
             <p className="tiny faint" style={{ margin: '6px 0 0 76px' }}>
               Updated {formatRelative(s.calendar.fetchedAt, s.now)}
-              {s.calendar.error ? ` · ${s.calendar.error.replace(/_/g, ' ')}` : ''}
+              {s.calendar.error ? ` · ${friendly(s.calendar.error)}` : ''}
             </p>
           )}
         </div>
@@ -260,7 +261,6 @@ export function Home({ go }: { go: (t: Tab) => void }) {
   )
 }
 
-/** One glanceable line under the date: the next meeting and who is waiting for you. */
 function DayGlance() {
   const s = useApp()
   const ev = s.calendar.events.filter((e) => e.status !== 'cancelled' && !e.allDay && e.end > s.now && !e.title.startsWith('Quest: ')).sort((a, b) => a.start - b.start)[0]

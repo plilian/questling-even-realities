@@ -1,9 +1,3 @@
-/*
- * Questling — "Lantern & Ledger" design system
- * An adventurer's field journal read by lantern light: night-forest ground, parchment for
- * the companion's voice, muted gold for craft details, emerald reserved for progress.
- * Display: Fraunces (OFL) · Body: Atkinson Hyperlegible (OFL) · Brand/numerals: original pixel font.
- */
 :root {
   --night: #0c120f;
   --ground: #101814;
@@ -49,8 +43,7 @@ body,
 }
 body {
   overscroll-behavior-y: none;
-  /* faint pixel starfield — texture, not decoration */
-  background-image: radial-gradient(1px 1px at 12% 18%, rgba(244, 227, 161, 0.18) 50%, transparent 51%), radial-gradient(1px 1px at 72% 9%, rgba(229, 223, 199, 0.12) 50%, transparent 51%),
+    background-image: radial-gradient(1px 1px at 12% 18%, rgba(244, 227, 161, 0.18) 50%, transparent 51%), radial-gradient(1px 1px at 72% 9%, rgba(229, 223, 199, 0.12) 50%, transparent 51%),
     radial-gradient(1px 1px at 38% 64%, rgba(229, 223, 199, 0.08) 50%, transparent 51%), radial-gradient(1px 1px at 88% 52%, rgba(244, 227, 161, 0.1) 50%, transparent 51%);
   background-size: 220px 260px;
 }
@@ -98,7 +91,6 @@ h3 {
   line-height: 1.2;
 }
 
-/* ---------- shell ---------- */
 .app {
   max-width: 560px;
   margin: 0 auto;
@@ -169,7 +161,6 @@ main.content {
   padding: 4px 18px calc(108px + var(--safe-bottom));
 }
 
-/* ---------- typographic helpers ---------- */
 .eyebrow {
   font: 700 11.5px/1.2 var(--sans);
   letter-spacing: 0.16em;
@@ -241,7 +232,6 @@ main.content {
   padding: 6px 0;
 }
 
-/* ---------- surfaces ---------- */
 .panel {
   background: var(--panel);
   border: 1px solid var(--rule);
@@ -263,7 +253,6 @@ main.content {
   border-radius: 0;
 }
 
-/* ---------- scene (companion in a living landscape) ---------- */
 .scene {
   position: relative;
   margin: 0 -18px;
@@ -329,8 +318,7 @@ main.content {
   box-shadow: 0 3px 0 #9d9474, 0 8px 18px rgba(0, 0, 0, 0.35);
 }
 .say::before {
-  /* pixel tail */
-  content: '';
+    content: '';
   position: absolute;
   left: -10px;
   bottom: 18px;
@@ -354,7 +342,6 @@ main.content {
   margin-top: 8px;
 }
 
-/* ---------- buttons ---------- */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -462,7 +449,6 @@ main.content {
   font-size: 13px;
 }
 
-/* ---------- today header + progress ---------- */
 .today {
   display: flex;
   align-items: flex-end;
@@ -528,7 +514,6 @@ main.content {
   color: var(--text);
 }
 
-/* ---------- ledger (quest entries) ---------- */
 .ledger {
   border-top: 1px solid var(--rule-soft);
 }
@@ -646,7 +631,6 @@ main.content {
   color: var(--faint);
 }
 
-/* filters */
 .tabs {
   display: flex;
   gap: 4px;
@@ -671,7 +655,6 @@ main.content {
   background: var(--parchment);
 }
 
-/* ---------- timeline ---------- */
 .timeline {
   position: relative;
 }
@@ -708,7 +691,6 @@ main.content {
   color: var(--muted);
 }
 
-/* ---------- forms ---------- */
 .field {
   display: flex;
   flex-direction: column;
@@ -777,7 +759,6 @@ textarea:focus {
   opacity: 0.35;
 }
 
-/* settings rows */
 .rows {
   background: var(--panel);
   border: 1px solid var(--rule);
@@ -849,7 +830,6 @@ textarea:focus {
   border-color: #c96b55;
 }
 
-/* ---------- character sheet ---------- */
 .hero {
   display: grid;
   grid-template-columns: 132px 1fr;
@@ -934,7 +914,6 @@ textarea:focus {
   line-height: 1.2;
 }
 
-/* ---------- companion / chat ---------- */
 .chat {
   display: flex;
   flex-direction: column;
@@ -1053,7 +1032,6 @@ textarea:focus {
   color: var(--text);
 }
 
-/* ---------- notice inside the page (non-home tabs) ---------- */
 .notice {
   display: grid;
   grid-template-columns: 72px 1fr;
@@ -1092,7 +1070,6 @@ textarea:focus {
   transform: rotate(2deg);
 }
 
-/* ---------- sheets, dialogs, toasts ---------- */
 .sheet-backdrop {
   position: fixed;
   inset: 0;
@@ -1213,7 +1190,6 @@ textarea:focus {
   flex-shrink: 0;
 }
 
-/* ---------- bottom navigation ---------- */
 .nav {
   position: fixed;
   left: 0;
@@ -1282,7 +1258,6 @@ textarea:focus {
   box-shadow: 0 0 0 2px var(--night);
 }
 
-/* ---------- glasses preview ---------- */
 .glasses-frame {
   background: #000;
   border-radius: 18px;
@@ -1296,7 +1271,6 @@ textarea:focus {
   display: block;
 }
 
-/* ---------- onboarding ---------- */
 .onboard {
   min-height: 100vh;
   display: flex;
@@ -1399,10 +1373,6 @@ textarea:focus {
   transition: none !important;
 }
 
-/* =====================================================================
- * v3 — "Field Journal" pass, matched to the UI concept art:
- * parchment pages on a deep forest desk, ribbons, wax seals, framed scene.
- * ===================================================================== */
 :root {
   --paper: #eadfc2;
   --paper-2: #e2d4b1;
@@ -1543,7 +1513,6 @@ textarea:focus {
   margin-top: 6px;
 }
 
-/* journal entries on paper */
 .paper .entry {
   border-bottom: 1px solid rgba(107, 90, 65, 0.25);
   padding: 12px 4px 12px 12px;
@@ -1602,7 +1571,6 @@ textarea:focus {
   filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.25));
 }
 
-/* framed scene card (home) */
 .scene.card {
   margin: 6px 0 0;
   height: 232px;
@@ -1627,7 +1595,6 @@ textarea:focus {
   top: 16px;
 }
 
-/* date + level */
 .dayline {
   display: flex;
   align-items: center;
@@ -1692,7 +1659,6 @@ textarea:focus {
   border-radius: 1px;
 }
 
-/* featured quest card with a wax seal */
 .featured.paper {
   padding: 18px 92px 16px 18px;
   margin-top: 4px;
@@ -1759,7 +1725,6 @@ textarea:focus {
   color: #6e4f1d;
 }
 
-/* character sheet on paper */
 .sheetpage .hero {
   grid-template-columns: 1fr 1.1fr;
   align-items: stretch;
@@ -1823,13 +1788,11 @@ textarea:focus {
   color: var(--ink-soft);
 }
 
-/* nav labels a touch larger, like the concept */
 .nav button {
   font-size: 12px;
   letter-spacing: 0.02em;
 }
 
-/* provider / source choice rows */
 .rows.choices {
   margin: 12px 0 10px;
 }
@@ -1868,7 +1831,6 @@ textarea:focus {
   background: var(--emerald);
 }
 
-/* task-list integrations (Camp) */
 .panel.integ {
   padding-top: 14px;
 }
@@ -1923,12 +1885,6 @@ textarea:focus {
   color: #5b4a26;
 }
 
-/* =====================================================================
- * v4 — closer to the UI concept: torn parchment, brass pins,
- * gold line icons, framed header, smaller companion standing in the scene.
- * Raster art here is a procedural placeholder (scripts/gen_paper.py) until
- * the painted parchment/ornament sheet is imported.
- * ===================================================================== */
 .paper {
   background: none;
   border: 22px solid transparent;
@@ -2062,7 +2018,6 @@ textarea:focus {
   transform: rotate(-18deg);
 }
 
-/* journal entries: subtitle line like the concept */
 .entry .sub {
   font: 400 14px/1.35 var(--serif);
   color: var(--ink-soft);
@@ -2082,7 +2037,6 @@ textarea:focus {
   height: 34px;
 }
 
-/* header: gear left, book right, flags under the title */
 .topbar.center {
   min-height: 64px;
 }
@@ -2138,7 +2092,6 @@ textarea:focus {
   background: rgba(215, 184, 117, 0.12);
 }
 
-/* bottom nav: gold line icons, underline on the active tab */
 .nav {
   background: linear-gradient(rgba(16, 24, 20, 0.97), rgba(10, 15, 12, 0.99));
   border-top: 1px solid rgba(184, 154, 92, 0.35);
@@ -2172,7 +2125,6 @@ textarea:focus {
   display: none;
 }
 
-/* scene: the companion stands small on the knoll, speech bubble in the sky (concept) */
 .scene.card {
   height: 236px;
 }
@@ -2187,7 +2139,6 @@ textarea:focus {
   right: 14px;
   top: 18px;
 }
-/* the scene grows with the bubble (notice actions wrap instead of spilling out) */
 .scene.card {
   height: auto;
   min-height: 236px;
@@ -2209,7 +2160,6 @@ textarea:focus {
 .waxseal:active {
   transform: rotate(-8deg) scale(0.94);
 }
-/* hero sprites + ruins backdrop (enabled by src/ui/art/manifest.ts after import) */
 .ruins.art {
   background-size: cover;
   background-position: center bottom;
@@ -2224,10 +2174,6 @@ textarea:focus {
   margin-bottom: 18px;
 }
 
-/* =====================================================================
- * v5 — painted UI art: painted scenes, parchment kit, wax seal,
- * ribbon, gold XP frame and hex badge, heroes on the ruined pedestal.
- * ===================================================================== */
 .paper {
   border: 26px solid transparent;
   border-image: url('/assets/kit/page.webp') 58 fill / 30px stretch;
@@ -2287,7 +2233,6 @@ textarea:focus {
   display: none;
 }
 
-/* gold XP frame (pill opening ≈ x 10–90 %, y 36–74 % of the art) */
 .xpframe {
   position: relative;
   aspect-ratio: 560 / 131;
@@ -2354,7 +2299,6 @@ textarea:focus {
   color: var(--gold-hi);
 }
 
-/* painted scenes are high-resolution: smooth scaling; sprites stay pixel-crisp */
 .scene,
 .scene.card,
 .welcome-scene {
@@ -2368,7 +2312,6 @@ textarea:focus {
   border-color: #6b5530;
 }
 
-/* journal entries: the item icon sits on the paper like the concept */
 .paper .entry .glyph img {
   width: 38px;
   height: 38px;
@@ -2385,7 +2328,6 @@ textarea:focus {
   filter: drop-shadow(0 2px 1px rgba(60, 40, 10, 0.3));
 }
 
-/* character sheet: hero standing on the ruined pedestal */
 .ruins.art {
   aspect-ratio: 3 / 4;
   min-height: 0;
@@ -2411,10 +2353,6 @@ textarea:focus {
   height: 70%;
 }
 
-/* =====================================================================
- * Four tabs; the companion lives in the scene, follows you as a
- * small portrait, and opens a full conversation sheet.
- * ===================================================================== */
 .nav-inner {
   grid-template-columns: repeat(4, 1fr);
 }
@@ -2422,7 +2360,6 @@ textarea:focus {
   right: calc(50% - 22px);
 }
 
-/* scene: the companion and its words are tappable */
 .scene .actor.tappable {
   border: 0;
   padding: 0;
@@ -2470,7 +2407,6 @@ textarea:focus {
   transform: translateY(1px);
 }
 
-/* floating companion portrait on the other tabs */
 .peek {
   position: fixed;
   right: 14px;
@@ -2516,7 +2452,6 @@ textarea:focus {
   border: 2px solid var(--night);
 }
 
-/* conversation sheet */
 .talk {
   position: fixed;
   inset: 0;
@@ -2640,7 +2575,6 @@ body.talk-open {
 .paper {
   padding: 4px 4px 2px;
 }
-/* conversation: suggestions scroll sideways; the composer stays reachable */
 .talk .quick {
   flex-wrap: nowrap;
   overflow-x: auto;
@@ -2690,7 +2624,6 @@ img.painted {
   image-rendering: auto;
 }
 
-/* mail & chat */
 .msglist {
   list-style: none;
   margin: 4px 0 0;
@@ -2766,11 +2699,6 @@ img.painted {
   background: var(--gold);
 }
 
-/* =====================================================================
- * v6 — one look everywhere: page headers like the concept, and every card,
- * settings list, sheet and choice on parchment with ink-coloured text.
- * Components read CSS variables, so re-scoping the palette re-skins them.
- * ===================================================================== */
 .topbar {
   background: #0c120f;
   border-bottom: 1px solid rgba(184, 154, 92, 0.16);
@@ -2807,7 +2735,6 @@ img.painted {
   margin-top: 8px;
 }
 
-/* the parchment palette */
 .panel,
 .rows,
 .sheet,
@@ -2931,7 +2858,6 @@ img.painted {
   color: #5c4d36;
 }
 
-/* bottom sheets: a parchment leaf sliding up */
 .sheet {
   background:
     radial-gradient(circle at 20% 0%, rgba(255, 251, 236, 0.75), transparent 40%),
@@ -2958,7 +2884,6 @@ img.painted {
   color: #6b5a41;
 }
 
-/* onboarding choices */
 .pick {
   background: linear-gradient(#ece1c3, #e2d3ae);
   border: 1px solid #9a7c45;
@@ -2979,7 +2904,6 @@ img.painted {
   color: #2a2217;
 }
 
-/* conversation sheet: roster cards on parchment, the chosen one sealed in red */
 .talk .roster button {
   background: linear-gradient(#ece1c3, #e2d3ae);
   border-color: #9a7c45;
@@ -3001,7 +2925,6 @@ img.painted {
   color: var(--parchment);
 }
 
-/* the empty state reads like a note on the page */
 .empty {
   background: linear-gradient(#ece1c3, #e2d3ae);
   border: 1px dashed #9a7c45;
@@ -3014,7 +2937,6 @@ img.painted {
   border: 0;
 }
 
-/* curved COMPLETE on the wax seal */
 .waxseal i {
   display: none;
 }
@@ -3034,8 +2956,6 @@ img.painted {
   stroke-width: 2px;
 }
 
-/* keep text clear of the wax seal: a float beside the seal narrows only the
-   lines that sit next to it; the icon is pinned so the text stays one column */
 .featured.paper .inner::before {
   content: '';
   float: right;
@@ -3067,7 +2987,6 @@ img.painted {
 .featured.paper .meta .xpv {
   display: none;
 }
-/* integration cards: the status pill sits beside the name only, the blurb uses the full width */
 .integ-head {
   position: relative;
   display: block;
@@ -3081,7 +3000,6 @@ img.painted {
   top: 2px;
   right: 0;
 }
-/* Camp: the companion's settings live in its conversation sheet; this row opens it */
 .companion-row {
   width: 100%;
   display: flex;
@@ -3122,7 +3040,6 @@ img.painted {
   color: #2f5d66;
 }
 
-/* Today: one glanceable assistant line under the date */
 .dayglance {
   display: flex;
   flex-wrap: wrap;
@@ -3143,7 +3060,6 @@ img.painted {
   font-weight: 700;
 }
 
-/* Plan my day sheet */
 .plan-h {
   margin: 16px 0 6px;
 }
@@ -3209,7 +3125,6 @@ img.painted {
   font: 400 24px/1 var(--serif);
   color: #6b5a41;
 }
-/* quick replies inside the parchment reply sheet */
 .sheet .quick {
   display: flex;
   flex-wrap: wrap;
@@ -3227,7 +3142,6 @@ img.painted {
   background: #efe3c4;
 }
 
-/* ---- Training (tutorial in the XP section), focus, captures, triage ---- */
 .training {
   position: relative;
   margin: 16px 0 4px;
@@ -3419,6 +3333,5 @@ img.painted {
   color: #2a2217;
 }
 
-/* Ask my notes */
 .notes-ask { display: flex; gap: 8px; margin-top: 12px; }
 .notes-ask input { flex: 1; min-width: 0; font: inherit; font-size: 16px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line, rgba(60, 40, 20, 0.25)); background: rgba(255, 255, 255, 0.55); color: inherit; }

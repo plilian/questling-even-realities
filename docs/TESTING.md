@@ -7,12 +7,12 @@ All results below were produced on **2026-11-24** on Linux (Node 22, npm 11).
 | Command | Result |
 |---|---|
 | `npm run typecheck` | pass (0 errors) |
-| `npm run lint` (ESLint + `scripts/policy-lint.mjs`) | pass — 56 client files, no policy violations (scans for Google/OpenAI/Anthropic/OpenRouter keys, Todoist/Notion/Slack secrets and Slack tokens) |
-| `npm test` (Vitest 4.1.12) | **167 / 167 passed** in 12 files |
-| `npm run build` | pass — `dist/` (JS 786 kB) + `dist-server/main.js` (137 kB) |
-| `npm run pack` (`evenhub pack`, CLI 0.2.0, `--sdk-ver 0.0.16`) | pass — `questling-1.0.0.ehpk` ≈ 3.0 MB, `min_app_version 2.2.10` |
+| `npm run lint` (ESLint + `scripts/policy-lint.mjs`) | pass, 56 client files, no policy violations (scans for Google/OpenAI/Anthropic/OpenRouter keys, Todoist/Notion/Slack secrets and Slack tokens) |
+| `npm test` (Vitest 4.1.12) | **171 / 171 passed** in 13 files |
+| `npm run build` | pass, `dist/` (JS 786 kB) + `dist-server/main.js` (137 kB) |
+| `npm run pack` (`evenhub pack`, CLI 0.2.0, `--sdk-ver 0.0.16`) | pass, `questling-1.0.0.ehpk` ≈ 3.0 MB, `min_app_version 2.2.10` |
 | `node tests/e2e/run-e2e.cjs` (Playwright/Chromium, 390×844) | **33 / 33 passed** (welcome, consent, Training, catch-up/recap, channel digest, Ask my notes, focus, Plan my day, Telegram capture, replies) |
-| `node scripts/sim-capture.mjs` against **official `evenhub-simulator` 0.9.5** (xvfb, `/?demo=reset&notes=demo`) | **25 steps, 0 console errors** — heads-up → *Prep me* → glanceable home → *Plan my day* → book 3 focus blocks (one confirmation, verified) → *Catch me up* → triaged inbox (Gmail/Slack/Telegram/GitHub + a `/quest` capture) → Telegram message → quick reply → confirm → sent & verified → GitHub review request → capture → quest → calendar → confirm/cancel → quest → **focus session** → done → celebration → character → voice (honest “unavailable”) → **channel digest** → **Ask my notes** → answer → exit dialog. Menu items are picked **by label** from the demo-only `[questling/list]` trace. `evidence/simulator/run.json`, `*.png` |
+| `node scripts/sim-capture.mjs` against **official `evenhub-simulator` 0.9.5** (xvfb, `/?demo=reset&notes=demo`) | **25 steps, 0 console errors**: heads-up → *Prep me* → glanceable home → *Plan my day* → book 3 focus blocks (one confirmation, verified) → *Catch me up* → triaged inbox (Gmail/Slack/Telegram/GitHub + a `/quest` capture) → Telegram message → quick reply → confirm → sent & verified → GitHub review request → capture → quest → calendar → confirm/cancel → quest → **focus session** → done → celebration → character → voice (honest “unavailable”) → **channel digest** → **Ask my notes** → answer → exit dialog. Menu items are picked **by label** from the demo-only `[questling/list]` trace. `evidence/simulator/run.json`, `*.png` |
 
 ## Automated suites
 
@@ -43,7 +43,7 @@ node scripts/sim-capture.mjs
 
 The script drives `/api/input` (up/down/click/double_click), polls `/api/console` for `[questling/screen]` markers and `[questling/glasses]` render failures, and saves `/api/screenshot/glasses` RGBA framebuffers. Observed on 0.9.5: index-0 list selections arrive without `currentSelectItemIndex` (handled), single taps as a type-less `sysEvent` (handled), double-tap `eventType: 3`.
 
-Defects found and fixed through the simulator runs: inbox rows with `·`/`—` exceeded the SDK’s 63-byte list-item limit and the page was rejected (now clipped by bytes for every list, with a regression test); an unsolicited notice could cover the quest-detail screen; a delivered meeting reminder did not start the global cooldown; back-navigation after completing from quest detail returned to the finished quest; the first check-in ran before the calendar loaded.
+Defects found and fixed through the simulator runs: inbox rows with `·` and long dashes exceeded the SDK’s 63-byte list-item limit and the page was rejected (now clipped by bytes for every list, with a regression test); an unsolicited notice could cover the quest-detail screen; a delivered meeting reminder did not start the global cooldown; back-navigation after completing from quest detail returned to the finished quest; the first check-in ran before the calendar loaded.
 
 ## Running against your own accounts
 Set up the services you want in `.env` (see `docs/DEPLOYMENT.md`), run `npm run dev`, and connect them from *Camp* in the app.

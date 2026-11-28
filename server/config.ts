@@ -1,32 +1,27 @@
 import { randomBytes } from 'node:crypto'
 import { AI_PROVIDER_IDS, type AiProviderId } from '../src/shared/ai'
 
-/** Server configuration from environment. Secrets are read here only and never logged or returned. */
 export interface ServerConfig {
   port: number
   production: boolean
   appBaseUrl: string
+  openLinksHere: boolean
   allowedOrigins: string[]
   geminiApiKey: string | null
   geminiModel: string
-  /** Optional extra AI providers. Each is enabled only when its key/model are set. */
   aiDefaultProvider: AiProviderId | null
   openai: { apiKey: string | null; model: string | null; baseUrl: string; transcribeModel: string }
   anthropic: { apiKey: string | null; model: string | null; baseUrl: string }
   openrouter: { apiKey: string | null; model: string | null; baseUrl: string }
   ollama: { model: string | null; baseUrl: string }
-  /** Optional task integrations. OAuth client credentials live here only. */
   todoist: { clientId: string | null; clientSecret: string | null; authUrl: string; tokenUrl: string; apiBase: string }
   notion: { clientId: string | null; clientSecret: string | null; authUrl: string; apiBase: string; version: string }
   googleTasksEnabled: boolean
   googleTasksBase: string
-  /** Mail & chat */
   gmailEnabled: boolean
   gmailBase: string
   slack: { clientId: string | null; clientSecret: string | null; authUrl: string; apiBase: string }
-  /** sharedToken: the server's own Questling bot — users connect with one tap (Start) instead of creating a bot */
   telegram: { enabled: boolean; apiBase: string; sharedToken: string | null }
-  /** clientId/secret: an OAuth app (“Sign in with GitHub”); without them users paste a classic token */
   github: { enabled: boolean; apiBase: string; clientId: string | null; clientSecret: string | null; authUrl: string; tokenUrl: string }
   googleClientId: string | null
   googleClientSecret: string | null
@@ -34,7 +29,6 @@ export interface ServerConfig {
   accessCodes: string[]
   aiDailyBudget: number
   aiRatePerMinute: number
-  /** HMAC key for short-lived access tokens; random per process unless provided */
   sessionSecret: Buffer
   google: {
     authUrl: string
@@ -60,6 +54,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     port: Number(env.PORT || 8787),
     production,
     appBaseUrl,
+    openLinksHere: !production && env.OPEN_LINKS_IN_BROWSER === '1',
     allowedOrigins: list(env.ALLOWED_ORIGINS).length ? list(env.ALLOWED_ORIGINS) : [appBaseUrl],
     geminiApiKey: env.GEMINI_API_KEY?.trim() || null,
     geminiModel: env.GEMINI_MODEL?.trim() || 'gemini-3.8-flash',
@@ -140,10 +135,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
 export function config(): ServerConfig {
   if (!cached) {
     try {
-      // Node 22: load .env if present (never committed)
       process.loadEnvFile?.('.env')
     } catch {
-      /* no .env — fine */
+      /* no .env, fine */
     }
     cached = loadConfig()
   }
@@ -156,6 +150,5 @@ export function setConfigForTests(c: ServerConfig | null) {
 
 export const CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar.events.owned'
 export const GOOGLE_TASKS_SCOPE = 'https://www.googleapis.com/auth/tasks'
-/** Gmail: message headers/labels only (no bodies) and send-only. Both are the narrowest scopes for the job. */
 export const GMAIL_METADATA_SCOPE = 'https://www.googleapis.com/auth/gmail.metadata'
 export const GMAIL_SEND_SCOPE = 'https://www.googleapis.com/auth/gmail.send'

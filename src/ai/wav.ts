@@ -1,4 +1,3 @@
-/** PCM s16le 16 kHz mono → WAV container (Gemini accepts audio/wav). Raw audio is never stored. */
 export const SAMPLE_RATE = 16_000
 
 export function pcmToWav(chunks: Uint8Array[], sampleRate = SAMPLE_RATE): Uint8Array {
@@ -13,8 +12,8 @@ export function pcmToWav(chunks: Uint8Array[], sampleRate = SAMPLE_RATE): Uint8A
   str(8, 'WAVE')
   str(12, 'fmt ')
   v.setUint32(16, 16, true)
-  v.setUint16(20, 1, true) // PCM
-  v.setUint16(22, 1, true) // mono
+  v.setUint16(20, 1, true)
+  v.setUint16(22, 1, true)
   v.setUint32(24, sampleRate, true)
   v.setUint32(28, sampleRate * 2, true)
   v.setUint16(32, 2, true)
@@ -34,7 +33,6 @@ export function durationMs(chunks: Uint8Array[], sampleRate = SAMPLE_RATE): numb
   return Math.round((chunks.reduce((s, c) => s + c.length, 0) / 2 / sampleRate) * 1000)
 }
 
-/** RMS level 0..1 of a PCM chunk (for the recording indicator / silence detection). */
 export function level(chunk: Uint8Array): number {
   const v = new DataView(chunk.buffer, chunk.byteOffset, chunk.byteLength)
   let sum = 0

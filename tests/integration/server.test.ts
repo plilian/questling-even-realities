@@ -81,7 +81,6 @@ async function token(): Promise<string> {
   return r.body.token as string
 }
 
-/** Drive the full external-browser link flow against the fake provider. */
 async function connectCalendar(tok: string): Promise<string> {
   const start = await call('/api/calendar/link/start', { method: 'POST', body: '{}', token: tok })
   expect(start.status).toBe(200)
@@ -96,12 +95,10 @@ async function connectCalendar(tok: string): Promise<string> {
   const code = google.issueCode(authUrl.searchParams.get('code_challenge')!)
   const cb = await call(`/api/auth/google/callback?code=${code}&state=${authUrl.searchParams.get('state')}`)
   expect(cb.status).toBe(200)
-  // state replay is rejected
   const replay = await call(`/api/auth/google/callback?code=${code}&state=${authUrl.searchParams.get('state')}`)
   expect(replay.status).toBe(400)
   const done = await call('/api/calendar/link/poll', { method: 'POST', body: JSON.stringify({ linkId, pollSecret }), token: tok })
   expect(done.body.status).toBe('connected')
-  // single-use redemption
   expect((await call('/api/calendar/link/poll', { method: 'POST', body: JSON.stringify({ linkId, pollSecret }), token: tok })).body.status).toBe('expired')
   return done.body.sessionHandle as string
 }
@@ -255,7 +252,7 @@ describe('Calendar link flow and actions (contract fake)', () => {
     google.failNextInsertAfterWrite = true
     const body = { proposalId: 'prop_Uncertain0001', title: 'Uncertain', start: NOW + 7200_000, end: NOW + 9000_000, timeZone: 'UTC' }
     const r1 = await call('/api/calendar/events', { method: 'POST', body: JSON.stringify(body), token: t, cal })
-    expect(r1.status).toBe(502) // never claims success on a provider error
+    expect(r1.status).toBe(502)
     const r2 = await call('/api/calendar/events', { method: 'POST', body: JSON.stringify(body), token: t, cal })
     expect(r2.status).toBe(200)
     expect(r2.body.reconciled).toBe(true)
@@ -268,7 +265,6 @@ describe('Calendar link flow and actions (contract fake)', () => {
     google.addEvent({ id: 'mine1', summary: 'Gym', start: { dateTime: iso(NOW + 3600_000) }, end: { dateTime: iso(NOW + 7200_000) } })
     const list = await call(`/api/calendar/events?from=${NOW}&to=${NOW + 86400_000}`, { token: t, cal })
     const etag = (list.body.events as Array<{ id: string; etag: string }>).find((e) => e.id === 'mine1')!.etag
-    // someone edits the event after the proposal was made
     google.events.get('mine1')!.etag = '"changed"'
     const stale = await call('/api/calendar/events', { method: 'PATCH', body: JSON.stringify({ proposalId: 'prop_Resched00001', eventId: 'mine1', expectedEtag: etag, start: NOW + 10800_000, end: NOW + 14400_000, timeZone: 'UTC' }), token: t, cal })
     expect(stale.status).toBe(409)

@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { handle, setRuntimeForTests } from '../../server/app'
+import { setLinkOpenerForTests } from '../../server/opener'
 import { loadConfig, type ServerConfig } from '../../server/config'
 import { resetGoogleStateForTests } from '../../server/google'
 import { resetTaskStateForTests } from '../../server/tasks'
@@ -59,16 +60,18 @@ async function token(): Promise<string> {
   return (await call('/api/session', { method: 'POST', body: '{}' })).body.token as string
 }
 
-/** Drive the shared link page → provider consent → callback → poll flow. */
 async function link(tok: string, provider: 'todoist' | 'notion' | 'google_tasks'): Promise<string> {
   const start = await call('/api/tasks/link/start', { method: 'POST', body: JSON.stringify({ provider }), token: tok })
   expect(start.status).toBe(200)
   const { linkId, pollSecret, userCode } = start.body as Record<string, string>
   const page = await call(`/link?code=${encodeURIComponent(userCode!)}`)
   expect(String(page.body.html)).toContain('action="/api/auth/start"')
+  expect(String(page.body.html)).toContain(`href="/api/auth/start?code=${encodeURIComponent(userCode!)}"`)
   const redirect = await call(`/api/auth/start?code=${encodeURIComponent(userCode!)}`)
   expect(redirect.status).toBe(302)
   const auth = new URL(redirect.headers.get('location')!)
+  const formAction = (page.headers.get('content-security-policy') ?? '').split(';').map((d) => d.trim()).find((d) => d.startsWith('form-action')) ?? ''
+  expect(formAction.split(/\s+/)).toContain(auth.origin)
   const state = auth.searchParams.get('state')!
   let cbPath: string
   if (provider === 'todoist') {
@@ -88,11 +91,10 @@ async function link(tok: string, provider: 'todoist' | 'notion' | 'google_tasks'
   }
   const cb = await call(cbPath)
   expect(cb.status).toBe(200)
-  expect((await call(cbPath)).status).toBe(400) // state is single-use
+  expect((await call(cbPath)).status).toBe(400)
   const done = await call('/api/tasks/link/poll', { method: 'POST', body: JSON.stringify({ linkId, pollSecret }), token: tok })
   expect(done.body.status).toBe('connected')
   expect(done.body.provider).toBe(provider)
-  // no provider token leaves the server (check the real issued tokens: random handles may contain any short fragment)
   const body = JSON.stringify(done.body)
   for (const t of [...fake.todoistTokens, ...fake.notionTokens, ...google.validTokens, 'never-kept']) expect(body).not.toContain(t)
   return done.body.sessionHandle as string
@@ -134,6 +136,25 @@ describe('task integrations: configuration', () => {
     expect(r.status).toBe(401)
     expect(r.body.error).toBe('tasks_not_connected')
   })
+  it('on a local run, opens the sign in page in this computer’s browser (and never otherwise)', async () => {
+    const opened: string[] = []
+    setLinkOpenerForTests((u) => opened.push(u))
+    try {
+      const t = await token()
+      await call('/api/tasks/link/start', { method: 'POST', body: JSON.stringify({ provider: 'todoist' }), token: t })
+      expect(opened).toEqual([])
+      cfg = makeCfg({ NODE_ENV: 'development', OPEN_LINKS_IN_BROWSER: '1' })
+      setRuntimeForTests({ cfg })
+      const t2 = await token()
+      const start = await call('/api/tasks/link/start', { method: 'POST', body: JSON.stringify({ provider: 'todoist' }), token: t2 })
+      expect(opened).toEqual([`http://app.test/link?code=${start.body.userCode}`])
+      cfg = makeCfg({ NODE_ENV: 'production', OPEN_LINKS_IN_BROWSER: '1', ACCESS_CODES: 'x' })
+      expect(cfg.openLinksHere).toBe(false)
+    } finally {
+      setLinkOpenerForTests(null)
+    }
+  })
+
   it('rejects a callback whose state belongs to another provider', async () => {
     const t = await token()
     const start = await call('/api/tasks/link/start', { method: 'POST', body: JSON.stringify({ provider: 'todoist' }), token: t })
@@ -160,7 +181,7 @@ describe('Todoist', () => {
     expect(list.status).toBe(200)
     const tasks = list.body.tasks as Array<Record<string, unknown>>
     expect(tasks.map((x) => x.title)).toEqual(['Water plants', 'Pay electricity bill'])
-    expect(JSON.stringify(tasks)).not.toContain('account 12345') // descriptions never leave the server
+    expect(JSON.stringify(tasks)).not.toContain('account 12345')
     expect(tasks[1]).toMatchObject({ id: 't1', dueAllDay: true, done: false, recurring: false })
     const done = await call('/api/tasks/complete', { method: 'POST', body: JSON.stringify({ proposalId: 'prop_ABCDEFGH12', taskId: 't1' }), token: t, tasks: h })
     expect(done.status).toBe(200)
@@ -239,9 +260,8 @@ describe('Notion', () => {
     expect(notes[0]!.text).toContain('Plus costs $5 per month')
     expect(notes[0]!.text).toContain('[ ] Tell Alex about the pricing change')
     expect(notes[1]!.text).toBe('Alex wants the pricing slide simplified.')
-    expect(JSON.stringify(r.body)).not.toContain('Passport') // unrelated page never leaves the server
+    expect(JSON.stringify(r.body)).not.toContain('Passport')
     expect(notes[0]!.editedAt).toBe(Date.parse('2026-11-24T09:00:00.000Z'))
-    // the question travels in a POST body, never in a URL
     expect(fake.calls.filter((c) => c.path.startsWith('/notion/v1/')).every((c) => !c.path.toLowerCase().includes('pricing'))).toBe(true)
     expect(fake.calls.some((c) => c.path === '/notion/v1/search' && JSON.parse(c.body).query === 'pricing')).toBe(true)
     expect(fake.calls.every((c) => !c.path.startsWith('/notion/v1/') || c.path.includes('oauth') || c.headers['notion-version'] === '2025-09-03')).toBe(true)

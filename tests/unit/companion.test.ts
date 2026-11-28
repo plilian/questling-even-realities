@@ -101,7 +101,6 @@ describe('proactive engine', () => {
     const r = evaluate(input({ save, calendar: cal }))
     expect(r.notice?.type).toBe('CALENDAR_EVENT_UPCOMING')
     expect(r.notice?.critical).toBe(true)
-    // outside the 15-minute window: nothing
     expect(evaluate(input({ save, calendar: { ...cal, events: [meeting(12, 40)] } })).notice?.type).not.toBe('CALENDAR_EVENT_UPCOMING')
   })
 
@@ -124,7 +123,6 @@ describe('proactive engine', () => {
     expect(r.notice?.type).toBe('DAY_STARTED')
     expect(r.notice?.covers).toHaveLength(3)
     const rem = recordDelivery(r.reminders, r.notice!, at(12), TZ)
-    // later ticks do not replay the three individual overdue notices
     expect(evaluate(input({ save: { ...save, reminders: rem }, now: at(12, 30) })).notice).toBeNull()
   })
 
@@ -143,7 +141,6 @@ describe('proactive engine', () => {
     const r = evaluate(input({ save, calendar: { connected: true, events, fetchedAt: at(11, 55) } }))
     expect(r.notice?.type).toBe('CALENDAR_FREE_SLOT_FOUND')
     expect(r.notice!.slot!.end).toBeLessThanOrEqual(at(13, 0))
-    // stale calendar data: no availability claim
     const stale = evaluate(input({ save, calendar: { connected: true, events, fetchedAt: at(10) } }))
     expect(stale.notice).toBeNull()
   })
@@ -190,15 +187,14 @@ describe('dialogue and personalities', () => {
         expect(containsForbidden(l), l).toBe(false)
         expect(containsProfanity(l), `really 18+: ${l}`).toBe(true)
       }
-      expect(lines.every((l) => !adultLinesFor('savage', ev).includes(l))).toBe(true) // really a different tier, not the Strong lines
+      expect(lines.every((l) => !adultLinesFor('savage', ev).includes(l))).toBe(true)
     }
     const vars = { quest: 'Send invoice', count: 3, minutes: 15, next: '“Send invoice”', level: 4, xp: 20, from: 'Sam', subject: 'Budget', where: '#design', event: 'Standup', time: '10:00' }
     const full = pickLine('savage', 'overdue', vars, FULL, { seed: 'x' })
     expect(full.line.tier).toBe('uncensored')
     expect(fullLinesFor('savage', 'overdue').map((t) => t.replace('{quest}', 'Send invoice'))).toContain(full.line.text)
-    expect(pickLine('savage', 'overdue', vars, ADULT, { seed: 'x' }).line.tier).toBe('strong') // Strong stays Strong
+    expect(pickLine('savage', 'overdue', vars, ADULT, { seed: 'x' }).line.tier).toBe('strong')
     expect(pickLine('savage', 'overdue', vars, CLEAN, { seed: 'x' }).line.tier).toBe('clean')
-    // turning 18+ off makes a displayed Full line render clean immediately
     const off = policyFrom(AdultSettingsSchema.parse({ adultLanguageEnabled: false, profanityLevel: 'none', policyRevision: 4 }), 'savage')
     expect(containsProfanity(finalizeLine(full.line, off, 'savage').text)).toBe(false)
   })

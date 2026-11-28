@@ -4,13 +4,6 @@ import type { InboxItem, MessageProviderId } from '../shared/messages'
 import { addLocalDays, formatTime, startOfLocalDay } from '../shared/time'
 import { isOverdue, prioritizedQuests } from '../game/reducer'
 
-/**
- * “Plan my day” — a deterministic, local planner (works offline and in demo; labelled “Local plan”).
- * It reads only what the app already has: open quests, calendar events/free time and the inbox.
- * It never writes anything: booking the focus blocks is a separate, confirm-first calendar proposal.
- * When an AI provider is configured the user can ask the companion to refine it in conversation.
- */
-
 export interface PlanFocus {
   questId: string
   title: string
@@ -55,7 +48,6 @@ function fit(focus: PlanFocus[], events: CalendarEvent[], window: { start: numbe
   const gaps = freeSlots(events, window, 15, tz, active).map((g) => ({ ...g }))
   const out: PlanBlock[] = []
   for (const f of focus) {
-    // don't double-book a quest that already has its own block on the calendar
     if (events.some((e) => e.status !== 'cancelled' && e.title === `Quest: ${f.title}` && e.end > window.start)) continue
     const need = Math.min(MAX_BLOCK_MIN, Math.max(15, f.minutes)) * 60_000
     const gap = gaps.find((g) => g.end - g.start >= need)
@@ -89,7 +81,6 @@ export function planDay(input: {
     const tomorrow0 = addLocalDays(today0, 1, tz)
     blocks = fit(focus, input.events, { start: now + 5 * 60_000, end: tomorrow0 }, tz, active)
     if (!blocks.length) {
-      // late in the day: plan tomorrow's active hours instead (said so on screen)
       const t = fit(focus, input.events, { start: tomorrow0, end: addLocalDays(tomorrow0, 1, tz) }, tz, active)
       if (t.length) {
         blocks = t
@@ -124,12 +115,11 @@ export function planDay(input: {
   return { at: now, day, focus, blocks, meetings, replies, calendarConnected: input.calendarConnected, summary }
 }
 
-/** One short line per item, for the glasses and the companion bubble. */
 export function planLines(p: DayPlan, tz: string): string[] {
   const lines: string[] = []
   p.focus.forEach((f, i) => {
     const b = p.blocks.find((x) => x.questId === f.questId)
-    lines.push(`${i + 1}. ${f.title} · ${b ? `${formatTime(b.start, tz)}–${formatTime(b.end, tz)}` : `${f.minutes}m`} · ${f.why}`)
+    lines.push(`${i + 1}. ${f.title} · ${b ? `${formatTime(b.start, tz)} to ${formatTime(b.end, tz)}` : `${f.minutes}m`} · ${f.why}`)
   })
   if (p.meetings.length) lines.push(`Meetings: ${p.meetings.map((m) => `${formatTime(m.start, tz)} ${m.title}`).join(', ')}`)
   if (p.replies.length) lines.push(`Reply to: ${p.replies.map((r) => r.from).join(', ')}`)
@@ -137,7 +127,6 @@ export function planLines(p: DayPlan, tz: string): string[] {
   return lines
 }
 
-/** The text sent to the AI when the user asks the companion to refine the plan (minimized, no ids). */
 export function planPrompt(p: DayPlan, tz: string): string {
   return [`Plan my day (${p.day}). My local draft:`, ...planLines(p, tz).map((l) => l.slice(0, 90)), 'Re-order if something matters more. Keep it short. Propose a calendar block or a reply only if it helps.'].join('\n').slice(0, 500)
 }

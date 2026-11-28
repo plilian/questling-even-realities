@@ -121,7 +121,6 @@ describe('glasses screens', () => {
     const b = buildScreen(model())
     expect(resolveInput(b, { kind: 'double' })).toEqual({ type: 'exit' })
     expect(resolveInput(b, { kind: 'select', index: 0 })).toEqual({ type: 'nav', screen: { name: 'companion' } })
-    // protobuf zero omission: index undefined ⇒ 0
     expect(resolveInput(b, { kind: 'select' })).toEqual({ type: 'nav', screen: { name: 'companion' } })
   })
 
@@ -158,13 +157,13 @@ describe('glasses inbox', () => {
     expect(qr.items.filter((i) => i.type === 'quick_reply')).toHaveLength(4)
     expect(qr.items[0]).toMatchObject({ type: 'quick_reply', provider: 'telegram', messageId: '5550001:41' })
     const sl = buildScreen(model({ screen: { name: 'message', provider: 'slack', messageId: 'C1:1.2' } }))
-    expect(sl.items).toEqual([{ type: 'message_quest', provider: 'slack', messageId: 'C1:1.2' }, { type: 'back' }]) // read-only: no reply, but it can become a quest
-    expect(sl.page.texts[0]!.content).not.toMatch(/🙏/) // firmware-unsafe glyphs stripped
+    expect(sl.items).toEqual([{ type: 'message_quest', provider: 'slack', messageId: 'C1:1.2' }, { type: 'back' }])
+    expect(sl.page.texts[0]!.content).not.toMatch(/🙏/)
   })
 
   it('plan screen: local plan lines, book focus blocks only with a calendar, reply shortcuts', () => {
     const p = buildScreen(withPlan({ screen: { name: 'plan' } }))
-    expect(p.page.texts[0]!.content).toMatch(/^PLAN · (TODAY|TOMORROW) · local plan/)
+    expect(p.page.texts[0]!.content).toMatch(/^PLAN · (TODAY|TOMORROW)\n/)
     expect(p.items.some((i) => i.type === 'book_plan')).toBe(true)
     expect(p.items.some((i) => i.type === 'open_message')).toBe(true)
     const noCal = withPlan({ screen: { name: 'plan' }, calendar: { label: '', connected: false, events: [], freeSlots: [], stale: false } })

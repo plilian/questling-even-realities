@@ -1,12 +1,6 @@
 import type { Quest } from '../../shared/schema'
 import { QUEST_ICON_FILES } from './manifest'
 
-/**
- * Picks an item icon for a quest from its title (UI concept: every journal entry has its own
- * object — laptop, dumbbell, bowl…). Icons come from the 6×4 icon sheet, imported by
- * scripts/import_ui_assets.py into public/assets/quest/<id>.png and listed in ./manifest.ts.
- * Until that sheet is imported, the category icon is used.
- */
 export const QUEST_ICON_RULES: Array<[string, RegExp]> = [
   ['envelope', /\b(e-?mail|mail|invoice|letter|send|reply|inbox|newsletter)\b/i],
   ['calendar', /\b(meeting|prep|appointment|schedule|standup|interview|sync)\b/i],
@@ -36,13 +30,11 @@ export const QUEST_ICON_RULES: Array<[string, RegExp]> = [
 
 const CATEGORY_FALLBACK: Record<Quest['category'], string> = { daily: 'icons/cat_daily', personal: 'icons/cat_personal', work: 'icons/cat_work', boss: 'icons/cat_boss' }
 
-/** The item icon a quest title asks for, or null when nothing matches. */
 export function pickQuestIcon(title: string, available: readonly string[] = QUEST_ICON_RULES.map(([id]) => id)): string | null {
   for (const [id, re] of QUEST_ICON_RULES) if (re.test(title) && available.includes(id)) return id
   return null
 }
 
-/** Asset path (without extension) for a quest's icon. */
 export function questIconPath(q: Pick<Quest, 'title' | 'category'>): string {
   const id = QUEST_ICON_FILES.length ? pickQuestIcon(q.title, QUEST_ICON_FILES) : null
   return id ? `quest/${id}` : CATEGORY_FALLBACK[q.category]

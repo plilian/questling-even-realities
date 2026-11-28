@@ -7,10 +7,6 @@ import type { PreviewDevice } from '../../device/preview'
 import type { NoticeAction } from '../../companion/notices'
 import { openTalk } from '../talk'
 
-/**
- * The companion standing in a living pixel landscape (time-of-day aware), with a parchment
- * speech bubble. Used on Home and Companion. Shows the current notice when there is one.
- */
 export function Scene({ idleText, idleEmotion, extra, card = false, onTalk, compact = false, quiet = false }: { idleText: string; idleEmotion?: Emotion; extra?: React.ReactNode; card?: boolean; onTalk?: () => void; compact?: boolean; quiet?: boolean }) {
   const s = useApp()
   const aiLabel = s.chat.label
@@ -47,10 +43,10 @@ export function Scene({ idleText, idleEmotion, extra, card = false, onTalk, comp
           onKeyDown={onTalk ? (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onTalk()) : undefined}
           role={onTalk ? 'button' : undefined}
           tabIndex={onTalk ? 0 : undefined}
-          aria-label={onTalk ? `${text} — tap to talk with ${c.name}` : undefined}
+          aria-label={onTalk ? `${text}. Tap to talk with ${c.name}` : undefined}
         >
           {text}
-          <span className="src">{n ? (n.line.origin === 'ai' ? aiLabel : 'Local dialogue') : c.title}</span>
+          <span className="src">{n ? (n.line.origin === 'ai' ? aiLabel : c.title) : c.title}</span>
         </div>
         {n?.reward && (
           <div className="reward">
@@ -100,7 +96,6 @@ function NoticeActions({ actions, compact = false }: { actions: NoticeAction[]; 
   )
 }
 
-/** Compact notice for tabs without a scene. */
 export function NoticeInline() {
   const s = useApp()
   const n = s.notice
@@ -119,7 +114,6 @@ export function NoticeInline() {
   )
 }
 
-/** Exact change confirmation, styled as a receipt. Nothing runs without Confirm. */
 export function ProposalSheet() {
   const s = useApp()
   const aiLabel = s.chat.label
@@ -127,7 +121,7 @@ export function ProposalSheet() {
   if (!p) return null
   const pending = p.status === 'pending'
   const lines = pending || p.status === 'executing' ? p.lines : (p.resultLines ?? p.lines)
-  const heading = pending ? p.title : p.status === 'executing' ? 'Working on it…' : p.status === 'done' ? 'Done — verified' : p.status === 'cancelled' ? 'Cancelled' : p.status === 'expired' ? 'Expired' : 'Not completed'
+  const heading = pending ? p.title : p.status === 'executing' ? 'Working on it…' : p.status === 'done' ? 'Done and checked' : p.status === 'cancelled' ? 'Cancelled' : p.status === 'expired' ? 'Expired' : 'Not completed'
   return (
     <Sheet label={p.title} onClose={pending ? () => app.cancelProposal(p.id) : () => app.dismissProposalResult()}>
       <div className="eyebrow">{p.external ? (s.mode === 'demo' ? (/demo|synthetic/i.test(p.target) ? p.target : `${p.target} · demo`) : `Changes ${p.target}`) : 'Changes your quest journal'}</div>
@@ -157,7 +151,7 @@ export function ProposalSheet() {
           </div>
         </>
       ) : p.status === 'executing' ? (
-        <p className="muted">Waiting for the provider to confirm…</p>
+        <p className="muted">Waiting for confirmation…</p>
       ) : (
         <button type="button" className="btn block" onClick={() => app.dismissProposalResult()}>
           Close
@@ -167,7 +161,6 @@ export function ProposalSheet() {
   )
 }
 
-/** 18+ Language Mode consent — exact consent copy; checkbox never prechecked. */
 export function AdultDialog({ onClose }: { onClose: () => void }) {
   const [checked, setChecked] = useState(false)
   const s = useApp()
@@ -190,12 +183,12 @@ export function AdultDialog({ onClose }: { onClose: () => void }) {
         <img className="pixel" src={asset('companions/savage/happy.png')} width={72} height={72} alt="" style={{ display: 'block', marginBottom: 6 }} />
         <h2 id="adult-title">Enable 18+ Language Mode?</h2>
         <p>This mode allows strong profanity and more intense comedic roasting. Intended for adults 18 and over. Disable at any time.</p>
-        <p className="small">It starts at <b>Full 18+</b>: The Savage stops holding back — heavy swearing, crude adult jokes and innuendo about your tasks and habits. Never explicit sex, slurs or attacks on you. You can step down to <b>Strong</b> (swearing only) in the companion settings.</p>
+        <p className="small">It starts at <b>Full 18+</b>: The Savage stops holding back: heavy swearing, crude adult jokes and innuendo about your tasks and habits. Never explicit sex, slurs or attacks on you. You can step down to <b>Strong</b> (swearing only) in the companion settings.</p>
         <label className="check">
           <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} />
           <span>I confirm I am 18 or older and want to enable mature language.</span>
         </label>
-        <p className="muted tiny">Self-attestation only — no ID or birth date is collected. Stored on this device only; never exported or synced. The AI provider’s own safety rules still apply.</p>
+        <p className="muted tiny">You confirm your age yourself. No ID or birth date is asked for. This stays on this device and is never exported. The AI’s own safety rules still apply.</p>
         <div className="grid2">
           <button type="button" className="btn line" onClick={onClose}>
             Cancel
@@ -240,7 +233,6 @@ export function Toasts() {
   )
 }
 
-/** Browser-preview glasses emulator (labelled). In the Even app the real SDK renders to the G2. */
 export function GlassesPreview({ device }: { device: PreviewDevice | null }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const s = useApp()
@@ -268,7 +260,7 @@ export function GlassesPreview({ device }: { device: PreviewDevice | null }) {
     return (
       <div className="rows">
         <div className="block small">
-          Rendering on your G2 through the Even Hub SDK. Current glasses screen: <b>{s.glassesScreen.name}</b>.
+          Showing on your G2 glasses. Screen now: <b>{s.glassesScreen.name}</b>.
         </div>
       </div>
     )
@@ -289,11 +281,11 @@ export function GlassesPreview({ device }: { device: PreviewDevice | null }) {
           Tap
         </button>
         <button type="button" className="btn sm line" onClick={() => device.inject('double')}>
-          Double-tap
+          Double tap
         </button>
       </div>
       <p className="tiny faint" style={{ margin: '8px 0 0' }}>
-        Browser emulation of the 576×288 display — not the SDK. Keys: ↑ ↓ Enter, Backspace = double-tap.
+        Glasses preview (576×288). Keys: ↑ ↓ Enter, Backspace for double tap.
       </p>
     </div>
   )

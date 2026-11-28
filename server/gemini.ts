@@ -9,16 +9,10 @@ export type AiResult = { ok: true; response: AiResponse } | { ok: false; error: 
 export interface AiProvider {
   readonly id: AiProviderId
   readonly model: string
-  /** accepts the WAV request directly (or transcribes it itself) */
   readonly audio: boolean
   generate(req: AiRequest, signal: AbortSignal): Promise<AiResult>
 }
 
-/**
- * Provider safety settings are kept ON (never BLOCK_NONE). Only in “Full 18+” (adult-attested, opted in,
- * the Savage) is the sexual-content filter set to MEDIUM so cheeky innuendo is not refused — explicit
- * content is still blocked. Hate speech stays at LOW, harassment and dangerous content at MEDIUM.
- */
 export function safetyFor(req: AiRequest) {
   const full = req.companionId === 'savage' && req.language.adultEnabled && req.language.profanityLevel === 'uncensored'
   return [

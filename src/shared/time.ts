@@ -1,11 +1,8 @@
-/** Time helpers. All functions take an explicit `now`/timezone so tests can inject a clock. */
-
 export interface Clock {
   now(): number
 }
 export const systemClock: Clock = { now: () => Date.now() }
 
-/** A clock with a fixed offset from real time (demo mode) — still advances. */
 export function offsetClock(base: Clock, offsetMs: number): Clock {
   return { now: () => base.now() + offsetMs }
 }
@@ -71,7 +68,6 @@ export function zonedParts(ms: number, tz: string): Parts {
   }
 }
 
-/** Local calendar day key, e.g. "2026-11-24". */
 export function dayKey(ms: number, tz: string): string {
   const p = zonedParts(ms, tz)
   return `${p.year}-${String(p.month).padStart(2, '0')}-${String(p.day).padStart(2, '0')}`
@@ -87,7 +83,6 @@ export function parseHHMM(s: string): number {
   return (h ?? 0) * 60 + (m ?? 0)
 }
 
-/** True if local time-of-day falls in [start, end) — supports windows crossing midnight. */
 export function inWindow(ms: number, tz: string, start: string, end: string): boolean {
   const m = minutesOfDay(ms, tz)
   const s = parseHHMM(start)
@@ -96,26 +91,19 @@ export function inWindow(ms: number, tz: string, start: string, end: string): bo
   return s < e ? m >= s && m < e : m >= s || m < e
 }
 
-/** Offset (ms) of `tz` from UTC at instant `ms`. */
 export function tzOffsetMs(ms: number, tz: string): number {
   const p = zonedParts(ms, tz)
   const asUtc = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second)
   return asUtc - Math.floor(ms / 1000) * 1000
 }
 
-/**
- * Convert a wall-clock local time in `tz` to a UTC instant. Handles DST:
- * nonexistent times (spring-forward gap) resolve forward; ambiguous times resolve to the first occurrence.
- */
 export function zonedToUtc(year: number, month: number, day: number, hour: number, minute: number, tz: string): number {
   const guess = Date.UTC(year, month - 1, day, hour, minute)
   let t = guess - tzOffsetMs(guess, tz)
-  // second pass for DST transitions
   const off2 = tzOffsetMs(t, tz)
   t = guess - off2
   const p = zonedParts(t, tz)
   if (p.hour !== hour || p.minute !== minute) {
-    // nonexistent local time: try the other offset
     const alt = guess - tzOffsetMs(guess - 3600_000 * 3, tz)
     const pa = zonedParts(alt, tz)
     if (pa.hour === hour && pa.minute === minute) return alt
@@ -123,7 +111,6 @@ export function zonedToUtc(year: number, month: number, day: number, hour: numbe
   return t
 }
 
-/** Parse "YYYY-MM-DDTHH:mm" (local wall clock in tz). Returns null if invalid. */
 export function parseLocalDateTime(s: string, tz: string): number | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})$/.exec(s.trim())
   if (!m) return null
@@ -141,7 +128,6 @@ export function toLocalInput(ms: number, tz: string): string {
   return `${p.year}-${pad(p.month)}-${pad(p.day)}T${pad(p.hour)}:${pad(p.minute)}`
 }
 
-/** Start of local day (UTC instant) for the day containing ms. */
 export function startOfLocalDay(ms: number, tz: string): number {
   const p = zonedParts(ms, tz)
   return zonedToUtc(p.year, p.month, p.day, 0, 0, tz)
@@ -168,7 +154,6 @@ export function formatDateTime(ms: number, tz: string): string {
   return `${formatDay(ms, tz)} ${formatTime(ms, tz)}`
 }
 
-/** Relative "in 15 min", "2 h ago" style. */
 export function formatRelative(target: number, now: number): string {
   const diff = target - now
   const abs = Math.abs(diff)

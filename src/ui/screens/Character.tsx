@@ -70,7 +70,7 @@ export function Character() {
           {COSMETICS.map((c) => {
             const got = s.save.cosmetics.unlocked.includes(c.id)
             return (
-              <div key={c.id} title={got ? c.name : `Locked — ${c.unlock}`}>
+              <div key={c.id} title={got ? c.name : `Locked: ${c.unlock}`}>
                 <div className={`slot ${got ? '' : 'empty'}`}>
                   <img className={got ? 'painted' : 'pixel'} src={asset(`icons/${got ? `item_${c.id}` : 'lock'}.png`)} alt="" />
                 </div>
@@ -80,7 +80,7 @@ export function Character() {
           })}
         </div>
         <p className="tiny" style={{ color: 'var(--ink-soft)', margin: '14px 0 0' }}>
-          Playful progress counters — not a measure of your health, intelligence or worth.
+          Just for fun. Not a measure of your health, intelligence or worth.
         </p>
       </article>
 

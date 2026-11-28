@@ -2,10 +2,6 @@ import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { FakeGoogle } from './google'
 
-/**
- * Contract fakes of the Gmail API v1 (metadata format, send) and the Slack Web API (oauth.v2.access,
- * search.messages, users.info, chat.postMessage, auth.revoke) as used by Questling. TEST DOUBLES only.
- */
 interface GMsg {
   id: string
   threadId: string
@@ -64,7 +60,6 @@ export class FakeMessages {
       const bearer = (req.headers.authorization ?? '').replace(/^Bearer /, '')
       const p = url.pathname
 
-      // ---------------- Gmail
       if (p.startsWith('/gmail/v1/users/me/messages')) {
         if (!this.google.validTokens.has(bearer)) return send(401, { error: { code: 401 } })
         const rest = p.slice('/gmail/v1/users/me/messages'.length)
@@ -93,7 +88,6 @@ export class FakeMessages {
         return send(200, { id: m.id, threadId: m.threadId, labelIds: m.labelIds, internalDate: m.internalDate, payload: { headers } })
       }
 
-      // ---------------- Slack
       if (p === '/slack/api/oauth.v2.access' && req.method === 'POST') {
         const f = new URLSearchParams(raw)
         if (f.get('client_id') !== 'slack-client' || f.get('client_secret') !== 'slack-secret') return send(200, { ok: false, error: 'invalid_client_id' })

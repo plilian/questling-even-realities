@@ -1,12 +1,4 @@
 #!/usr/bin/env node
-/**
- * Package Questling as an Even Hub .ehpk with the official CLI.
- * Writes a build manifest (build/app.json) from app.json, adding permissions ONLY when used:
- *  - `network` with the exact API origin from VITE_API_BASE_URL (required: whitelist + CORS)
- *  - `g2-microphone` (voice) only when an API origin exists (voice needs the Gemini proxy)
- * Without VITE_API_BASE_URL the package is local-only: quests, companions, reminders work offline;
- * AI, voice and Calendar show as unavailable. Secrets are never bundled.
- */
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
 
@@ -31,7 +23,7 @@ manifest.permissions = permissions
 mkdirSync('build', { recursive: true })
 writeFileSync('build/app.json', JSON.stringify(manifest, null, 2))
 if (!existsSync('dist/index.html')) {
-  console.error('dist/ missing — run `npm run build:client` first')
+  console.error('dist/ missing, run `npm run build:client` first')
   process.exit(1)
 }
 const out = `questling-${manifest.version}.ehpk`

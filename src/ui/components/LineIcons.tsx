@@ -1,11 +1,6 @@
-/**
- * Gold line-art icons for the header and bottom navigation (UI concept).
- * Drawn on a 24×24 grid, 1.6 px strokes, `currentColor` so active/inactive states are pure CSS.
- */
 export type LineIconName = 'today' | 'journal' | 'companion' | 'character' | 'camp' | 'gear' | 'book' | 'quill'
 
 const PATHS: Record<LineIconName, React.ReactNode> = {
-  // mountains with a small sun
   today: (
     <>
       <path d="M2.5 19.5 9 9.5l3.6 5.4L15 11.5l6.5 8z" />
@@ -13,7 +8,6 @@ const PATHS: Record<LineIconName, React.ReactNode> = {
       <circle cx="17.5" cy="5.6" r="1.9" />
     </>
   ),
-  // open book
   journal: (
     <>
       <path d="M12 6.4C9.8 4.9 6.6 4.6 3 5.2v13c3.6-.6 6.8-.3 9 1.2 2.2-1.5 5.4-1.8 9-1.2v-13c-3.6-.6-6.8-.3-9 1.2z" />
@@ -21,14 +15,12 @@ const PATHS: Record<LineIconName, React.ReactNode> = {
       <path d="M5.6 8.6c1.6-.2 3.2 0 4.4.6M5.6 11.4c1.6-.2 3.2 0 4.4.6M14 9.2c1.2-.6 2.8-.8 4.4-.6M14 12c1.2-.6 2.8-.8 4.4-.6" />
     </>
   ),
-  // speech bubble with a spark — the companion
   companion: (
     <>
       <path d="M4 5.5h16a1.5 1.5 0 0 1 1.5 1.5v8.5A1.5 1.5 0 0 1 20 17h-8.5L7 20.5V17H4a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 4 5.5z" />
       <path d="M12 8.2l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z" />
     </>
   ),
-  // knight's helmet
   character: (
     <>
       <path d="M12 3c-4.4 0-7.5 3.4-7.5 8.2V19c0 .8.6 1.5 1.4 1.5H18c.8 0 1.5-.7 1.5-1.5v-7.8C19.5 6.4 16.4 3 12 3z" />
@@ -36,7 +28,6 @@ const PATHS: Record<LineIconName, React.ReactNode> = {
       <path d="M12 3v3.2" />
     </>
   ),
-  // tent
   camp: (
     <>
       <path d="M12 4 2.5 19.5h19z" />

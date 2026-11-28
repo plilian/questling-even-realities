@@ -2,7 +2,7 @@
   "name": "questling",
   "private": true,
   "version": "1.0.0",
-  "description": "Questling — A little companion. A bigger adventure. A proactive, personality-driven AI assistant with real-life RPG progression for Even Realities G2 glasses.",
+  "description": "Questling. A little companion. A bigger adventure. A proactive, personality-driven AI assistant with real-life RPG progression for Even Realities G2 glasses.",
   "type": "module",
   "license": "MIT",
   "engines": {

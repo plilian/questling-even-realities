@@ -4,12 +4,13 @@ import { formatDateTime, formatRelative } from '../../shared/time'
 import { MESSAGE_PROVIDER_BLURBS, MESSAGE_PROVIDER_IDS, MESSAGE_PROVIDER_LABELS, QUICK_REPLIES, REPLY_MAX, type InboxItem } from '../../shared/messages'
 import type { InboxView } from '../../app/controller'
 import { COMPANIONS } from '../../companion/roster'
-import { Sheet } from '../components/common'
+import { Sheet, copyLink } from '../components/common'
+import { friendly, stateLabel } from '../../shared/friendly'
 
 function MessageLine({ m, now, onOpen, needs }: { m: InboxItem; now: number; onOpen: () => void; needs?: boolean }) {
   return (
     <li>
-      <button type="button" className="msgline" onClick={onOpen} aria-label={`${m.from}: ${m.provider === 'gmail' ? m.title : m.preview} — open`}>
+      <button type="button" className="msgline" onClick={onOpen} aria-label={`${m.from}: ${m.provider === 'gmail' ? m.title : m.preview}. Open`}>
         <span className={`app-badge ${m.provider}`} aria-hidden="true">
           {m.provider === 'gmail' ? '✉' : m.provider === 'slack' ? '#' : m.provider === 'github' ? <svg viewBox="0 0 16 16" width="15" height="15"><path d="M5 3.5a1.5 1.5 0 1 1-2 1.4v6.2a1.5 1.5 0 1 1-1 0V4.9A1.5 1.5 0 0 1 5 3.5Zm7 0a1.5 1.5 0 0 1-.5 2.9V8a3 3 0 0 1-3 3H6.4l1.3 1.3-.7.7L4.5 10.5 7 8l.7.7L6.4 10h2.1a2 2 0 0 0 2-2V6.4A1.5 1.5 0 0 1 12 3.5Z" fill="currentColor" /></svg> : <svg viewBox="0 0 16 16" width="15" height="15"><path d="M1.5 7.6 14 2.2l-2.3 11.4-4-3.1-2 2 .3-3.3 5-4.6-6.3 3.9z" fill="currentColor" /></svg>}
         </span>
@@ -47,32 +48,32 @@ function MessageProviderCard({ v }: { v: InboxView }) {
           </span>
         </div>
         <span className={`pill ${st.state === 'connected' ? 'on' : st.state === 'demo' ? 'demo' : ''}`}>
-          <i /> {st.state === 'demo' ? 'demo' : st.state.replace('_', ' ')}
+          <i /> {stateLabel(st.state)}
         </span>
       </div>
       {!live && st.state !== 'linking' && (
         <>
-          {st.state === 'expired' && <p className="small" style={{ color: 'var(--warn)' }}>Access ended (sessions are short by design). Reconnect to continue.</p>}
+          {st.state === 'expired' && <p className="small" style={{ color: 'var(--warn)' }}>You were signed out. Connect again to continue.</p>}
           {st.state === 'permission_missing' && <p className="small" style={{ color: 'var(--warn)' }}>Permission was not granted, so nothing was connected.</p>}
-          {st.state === 'unavailable' && <p className="small" style={{ color: 'var(--warn)' }}>Couldn’t reach the Questling server ({st.reason.replace(/_/g, ' ')}).</p>}
+          {st.state === 'unavailable' && <p className="small" style={{ color: 'var(--warn)' }}>Couldn’t reach Questling ({friendly(st.reason)}). Try again in a moment.</p>}
           <button type="button" className="btn block" disabled={!v.configured} onClick={() => void app.connectInbox(v.provider)}>
             Connect {v.name}
           </button>
-          {!v.configured && <p className="tiny muted">{s.server.reachable ? 'Not set up on this server yet (setup: docs/DEPLOYMENT.md).' : 'Server offline.'}</p>}
+          {!v.configured && <p className="tiny muted">{s.server.reachable ? 'Not available yet.' : 'Offline right now.'}</p>}
         </>
       )}
       {st.state === 'linking' && (
         <>
-          <p className="small">Sign in happens in a real browser, not inside the glasses app. Open this page on your phone or computer and enter the code:</p>
+          <p className="small">Sign in in your browser, on your phone or computer. Open this page:</p>
           <div className="receipt" style={{ textAlign: 'center' }}>
             <div className="line" style={{ wordBreak: 'break-all', fontSize: 15 }}>
-              {st.linkUrl}
+              {st.linkUrl}?code={st.userCode}
             </div>
             <div style={{ font: '700 30px/1.2 ui-monospace, monospace', letterSpacing: '0.16em', margin: '6px 0' }}>{st.userCode}</div>
-            <div className="target">Code expires {formatRelative(st.expiresAt, Date.now())}. Questling links itself when you finish.</div>
+            <div className="target">The code ends {formatRelative(st.expiresAt, Date.now())}. Questling connects by itself when you finish.</div>
           </div>
           <div className="grid2">
-            <button type="button" className="btn" onClick={() => void navigator.clipboard?.writeText(`${st.linkUrl}?code=${st.userCode}`).then(() => app.toast('Link copied'))}>
+            <button type="button" className="btn" onClick={() => void copyLink(`${st.linkUrl}?code=${st.userCode}`).then((ok) => app.toast(ok ? 'Link copied: paste it into your browser' : 'Could not copy. Type the link shown above into your browser', ok ? 'info' : 'warn'))}>
               Copy link
             </button>
             <button type="button" className="btn" onClick={() => app.cancelInboxLink(v.provider)}>
@@ -85,10 +86,10 @@ function MessageProviderCard({ v }: { v: InboxView }) {
         <>
           <p className="tiny muted" style={{ margin: '0 0 8px' }}>
             {v.label}
-            {st.state === 'connected' ? ` · access ends ${formatDateTime(st.expiresAt, s.tz)}` : ' · synthetic messages, nothing is sent'}
+            {st.state === 'connected' ? ` · access ends ${formatDateTime(st.expiresAt, s.tz)}` : ' · demo messages, nothing is sent'}
             {!v.canReply && st.state === 'connected' ? ' · read-only' : ''}
           </p>
-          {v.error && <p className="small" style={{ color: 'var(--warn)' }}>Couldn’t load messages ({v.error.replace(/_/g, ' ')}).</p>}
+          {v.error && <p className="small" style={{ color: 'var(--warn)' }}>Couldn’t load messages: {friendly(v.error)}.</p>}
           {v.items.length ? (
             <ul className="msglist">
               {v.items.slice(0, 6).map((m) => (
@@ -112,7 +113,6 @@ function MessageProviderCard({ v }: { v: InboxView }) {
   )
 }
 
-/** Camp → Mail & chat */
 export function MessageIntegrations() {
   const s = useApp()
   return (
@@ -122,7 +122,7 @@ export function MessageIntegrations() {
         <span className="tiny muted">optional</span>
       </div>
       <p className="small muted" style={{ margin: '0 2px 10px' }}>
-        Your companion gives you a heads-up when something important arrives, and helps you answer — on the glasses with a tap or your voice. Gmail shares only who wrote and the subject — never the message itself. Telegram uses your own bot. Nothing is sent until you confirm the exact words.
+        Your companion tells you when something important arrives and helps you answer, on the glasses with a tap or your voice. Gmail shares only who wrote and the subject, never the message itself. Nothing is sent until you confirm the exact words.
       </p>
       {MESSAGE_PROVIDER_IDS.map((p) => (
         <MessageProviderCard key={p} v={s.inbox[p]} />
@@ -131,7 +131,6 @@ export function MessageIntegrations() {
   )
 }
 
-/** Today → newest messages from connected accounts. */
 export function InboxGlance() {
   const s = useApp()
   const rank = { reply: 0, later: 1, fyi: 2 } as const
@@ -156,7 +155,6 @@ export function InboxGlance() {
   )
 }
 
-/** Read a message and reply — typed, or drafted by the companion; always confirmed verbatim. */
 export function ReplySheet() {
   const s = useApp()
   const t = s.replyTarget
@@ -184,8 +182,8 @@ export function ReplySheet() {
       <h2 style={{ marginTop: 6 }}>{m.provider === 'github' ? m.where : m.from}</h2>
       <div className="receipt">
         <div className="line">{m.provider === 'gmail' || m.provider === 'github' ? `“${m.title}”` : m.preview}</div>
-        {m.provider === 'github' && <div className="target">{m.preview} — open it on GitHub to review.</div>}
-        {m.provider === 'gmail' && <div className="target">Questling sees the sender and subject only — open Gmail for the full message.</div>}
+        {m.provider === 'github' && <div className="target">{m.preview}. Open it on GitHub to review.</div>}
+        {m.provider === 'gmail' && <div className="target">Questling only sees the sender and subject. Open Gmail for the full message.</div>}
         {note && (
           <div className="target" style={{ color: '#3a2f22' }}>
             <b>{note.kind === 'summary' ? 'Summary' : 'Translation'} ({s.chat.label}):</b> {app.finalize(note.line, s.save.companion.id).text}
@@ -223,7 +221,7 @@ export function ReplySheet() {
           </div>
           <label className="field" style={{ marginTop: 10 }}>
             <span className="label">Your reply</span>
-            <textarea value={text} maxLength={REPLY_MAX} placeholder={m.provider === 'gmail' ? 'Thanks — I’ll send the numbers by 2:30.' : 'On it, before 3.'} onChange={(e) => setText(e.target.value)} />
+            <textarea value={text} maxLength={REPLY_MAX} placeholder={m.provider === 'gmail' ? 'Thanks, I’ll send the numbers by 2:30.' : 'On it, before 3.'} onChange={(e) => setText(e.target.value)} />
           </label>
           <div className="grid2">
             <button type="button" className="btn" disabled={s.chat.sending} onClick={() => void app.draftReply(m.provider, m.id, text)}>

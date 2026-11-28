@@ -11,12 +11,6 @@ export interface StoreResult extends GameResult {
 type Listener = (save: SaveV1, status: PersistStatus) => void
 type EventListener = (events: DomainEvent[], persisted: boolean) => void
 
-/**
- * Single authoritative writer for the local save. All mutations are serialized
- * through one promise chain; reducer output and reward ledger are committed
- * together (one domain transaction) and persisted before events are emitted.
- * If persistence fails, state stays in memory, is labelled "unsaved" and retried.
- */
 export class SaveStore {
   private chain: Promise<unknown> = Promise.resolve()
   private listeners = new Set<Listener>()
@@ -88,7 +82,6 @@ export class SaveStore {
     })
   }
 
-  /** Non-game local settings mutation (preferences, companion, memory, reminders). */
   mutate(fn: (s: SaveV1) => SaveV1): Promise<boolean> {
     return this.enqueue(async () => {
       const next = fn(this.state)
@@ -97,12 +90,10 @@ export class SaveStore {
     })
   }
 
-  /** Replace whole state (reset / import). */
   replace(next: SaveV1): Promise<boolean> {
     return this.enqueue(async () => this.persist({ ...next, revision: this.state.revision + 1 }))
   }
 
-  /** Wait for all queued writes (tests, lifecycle flush). */
   flush(): Promise<void> {
     return this.enqueue(async () => {
       if (this.status === 'unsaved') await this.persist(this.state)

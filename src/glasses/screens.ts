@@ -12,12 +12,6 @@ import type { GameCommand } from '../game/reducer'
 import { bar, fitText, glassSafe, truncate } from './text'
 import type { PageSpec } from './page'
 
-/**
- * Glasses UI: one interaction grammar for every screen.
- *  - swipe up/down: move the list selection (native firmware scroll)
- *  - tap: activate the selected item
- *  - double-tap: back (on Home: system exit dialog, required by Even QA)
- */
 export type GlassesScreen =
   | { name: 'home' }
   | { name: 'companion' }
@@ -96,18 +90,14 @@ export interface GlassesModel {
   tz: string
   companionId: CompanionId
   notice: Notice | null
-  /** rendered, policy-validated line for the current notice */
   noticeText: string | null
   idleLine: string
   emotion: Emotion
-  /** portrait frame override during a reaction sequence */
   portraitFrame: string | null
   proposal: ProposalView | null
   voice: VoiceView
   calendar: { label: string; connected: boolean; events: CalendarEvent[]; freeSlots: Array<{ start: number; end: number }>; stale: boolean }
-  /** unread Gmail + Slack mentions from connected accounts, newest first */
   inbox: { connected: boolean; items: InboxItem[]; labels: string[] }
-  /** “Plan my day” result (local planner), null until asked */
   plan: DayPlan | null
   focus: { questId: string; title: string; endsAt: number; minutes: number; ended: boolean } | null
   brief: { kind: string; title: string; text: string; origin: 'ai' | 'local'; actions: Array<{ label: string; intent: Intent }> } | null
@@ -117,9 +107,7 @@ export interface GlassesModel {
   captures: Array<{ id: string; text: string; from: string; at: number; provider: MessageProviderId }>
   aiReady: boolean
   assisting: string | null
-  /** Ask my notes (Notion connected): tap-only suggested questions */
   notes: { ready: boolean; questions: string[] }
-  /** Telegram channel digest available */
   digestReady: boolean
   aiLabel: string
   demo: boolean
@@ -144,7 +132,6 @@ function portraitSrc(m: GlassesModel, emotion: Emotion): string {
   return `${m.assetBase}glasses/companions/${m.companionId}/${frame}.png`
 }
 
-/** List items: fit the width, then the SDK's 63-byte UTF-8 limit (·, —, ✉ are multi-byte). */
 const LIST_ITEM_BYTES = 63
 const utf8 = new TextEncoder()
 export function clipBytes(s: string, maxBytes = LIST_ITEM_BYTES): string {
@@ -165,7 +152,6 @@ function questLine(q: Quest, now: number): string {
 
 export function buildScreen(m: GlassesModel): BuiltScreen {
   const b = buildScreenRaw(m)
-  // belt and braces: no list item may exceed the SDK byte limit, whatever produced it
   return { ...b, page: { ...b.page, lists: b.page.lists.map((l) => ({ ...l, items: l.items.map((it) => clipBytes(it)) })) } }
 }
 
@@ -214,10 +200,9 @@ function home(m: GlassesModel): BuiltScreen {
   const prog = todayProgress(m.save, m.now, m.tz)
   const nextEv = m.calendar.events.filter((e) => e.status !== 'cancelled' && !e.allDay && e.end > m.now).sort((a, b) => a.start - b.start)[0]
   const needs = m.inbox.items.filter((x) => (m.triage[`${x.provider}:${x.id}`] ?? (x.important && x.canReply ? 'reply' : 'later')) === 'reply')
-  // assistant first: what's next, what's due, who needs you — progress last
   const lines = [
     nextEv ? `→ ${formatTime(nextEv.start, m.tz)} ${truncate(nextEv.title, 240)} · ${nextEv.start > m.now ? formatRelative(nextEv.start, m.now) : 'now'}` : m.calendar.connected ? '→ No more meetings today' : '',
-    next ? `▶ ${truncate(next.title, 300)} · ${formatDuration(next.estimatedMinutes)}${isOverdue(next, m.now) ? ' · late' : ''}` : '▶ No open quests — add one',
+    next ? `▶ ${truncate(next.title, 300)} · ${formatDuration(next.estimatedMinutes)}${isOverdue(next, m.now) ? ' · late' : ''}` : '▶ No open quests. Add one',
     m.inbox.connected ? (needs.length ? `Inbox: ${needs.length} need you · ${truncate(needs[0]!.from, 160)}` : 'Inbox: all caught up') : '',
     `${m.demo ? 'DEMO · ' : ''}Lv ${li.level} · ${li.into}/${li.need} XP · ${prog.done}/${Math.max(prog.total, prog.done)} done today`,
     truncate(`${c.name}: ${m.notice ? 'has something for you ★' : m.idleLine}`, RIGHT_W - 12),
@@ -272,7 +257,7 @@ function home(m: GlassesModel): BuiltScreen {
 function plan(m: GlassesModel): BuiltScreen {
   const p = m.plan
   if (!p) return home(m)
-  const head = `PLAN · ${p.day === 'tomorrow' ? 'TOMORROW' : 'TODAY'} · local plan${m.demo ? ' · DEMO' : ''}`
+  const head = `PLAN · ${p.day === 'tomorrow' ? 'TOMORROW' : 'TODAY'}${m.demo ? ' · DEMO' : ''}`
   const text = [head, ...planLines(p, m.tz)].join('\n')
   const names: string[] = []
   const items: Intent[] = []
@@ -315,7 +300,7 @@ function focus(m: GlassesModel): BuiltScreen {
       screen: 'focus',
       images: [{ ...PORTRAIT, src: portraitSrc(m, 'thinking') }],
       texts: [{ id: 2, name: 'focus', x: RIGHT_X, y: 4, w: RIGHT_W, h: 148, content: fitText(text, RIGHT_W - 8, 5), padding: 4 }],
-      lists: [{ id: 3, name: 'focusacts', x: 0, y: 156, w: 576, h: 132, items: ['★ Done — complete it', 'Stop focus', 'Back'], capture: true }],
+      lists: [{ id: 3, name: 'focusacts', x: 0, y: 156, w: 576, h: 132, items: ['★ Done, complete it', 'Stop focus', 'Back'], capture: true }],
     },
     items: [{ type: 'focus_complete' }, { type: 'focus_stop' }, { type: 'back' }],
     tap: { type: 'noop' },
@@ -326,7 +311,7 @@ function focus(m: GlassesModel): BuiltScreen {
 function brief(m: GlassesModel): BuiltScreen {
   const b = m.brief
   if (!b) return home(m)
-  const head = `${b.title.toUpperCase()} · ${b.origin === 'ai' ? m.aiLabel : 'local'}${m.demo ? ' · DEMO' : ''}`
+  const head = `${b.title.toUpperCase()}${m.demo ? ' · DEMO' : ''}`
   const names = [...b.actions.map((a) => label(a.label)), 'Back']
   const items: Intent[] = [...b.actions.map((a) => a.intent), { type: 'back' }]
   return {
@@ -342,7 +327,6 @@ function brief(m: GlassesModel): BuiltScreen {
   }
 }
 
-/** Ask my notes: pick a suggested question (from your next meeting and quests); voice works too. */
 function notes(m: GlassesModel): BuiltScreen {
   if (!m.notes.ready) return home(m)
   const waiting = m.assisting === 'notes'
@@ -368,10 +352,10 @@ function quickReply(m: GlassesModel, provider: MessageProviderId, id: string): B
   const x = m.inbox.items.find((i) => i.provider === provider && i.id === id)
   if (!x) return inbox(m)
   const waiting = m.assisting === `suggest:${provider}:${id}`
-  const text = `QUICK REPLY · ${MESSAGE_PROVIDER_LABELS[provider]} · ${x.from}\n${provider === 'gmail' ? `“${x.title}”` : x.preview}\n${waiting ? 'Writing replies for this message…' : 'Pick one — you confirm the exact text next.'}`
+  const text = `QUICK REPLY · ${MESSAGE_PROVIDER_LABELS[provider]} · ${x.from}\n${provider === 'gmail' ? `“${x.title}”` : x.preview}\n${waiting ? 'Writing replies for this message…' : 'Pick one. You check the exact words next.'}`
   const ai = m.replySuggestions[`${provider}:${id}`] ?? []
   const options = [...ai, ...QUICK_REPLIES.filter((q) => !ai.includes(q))]
-  const names = [...options.map((q, i) => label(i < ai.length ? `AI: ${q}` : q)), 'Back']
+  const names = [...options.map((q) => label(q)), 'Back']
   const items: Intent[] = [...options.map((q) => ({ type: 'quick_reply', provider, messageId: id, text: q }) as Intent), { type: 'back' }]
   return {
     page: {
@@ -388,7 +372,7 @@ function quickReply(m: GlassesModel, provider: MessageProviderId, id: string): B
 
 function companion(m: GlassesModel): BuiltScreen {
   const c = COMPANIONS[m.companionId]
-  const header = `${c.name.toUpperCase()} · ${c.title}${m.notice?.line.origin === 'ai' ? ' · AI' : ''}`
+  const header = `${c.name.toUpperCase()} · ${c.title}`
   const body = m.notice ? (m.noticeText ?? '') : m.idleLine
   const reward = m.notice?.reward ? `+${m.notice.reward.xp} XP${m.notice.reward.skill ? ` · ${m.notice.reward.skill} +${m.notice.reward.skillPoints}` : ''}${m.notice.reward.level ? ` · LEVEL ${m.notice.reward.level}!` : ''}` : ''
   const text = [header, reward, body].filter(Boolean).join('\n')
@@ -449,7 +433,7 @@ function questDetail(m: GlassesModel, questId: string): BuiltScreen {
     `${q.status.replace('_', ' ').toUpperCase()} · ${q.category} · ${q.difficulty} · ${formatDuration(q.estimatedMinutes)}`,
     `Reward +${q.reward.xp} XP · ${skill}`,
     due,
-    q.postponeCount ? `Postponed ${q.postponeCount}×` : q.source === 'ai' ? 'Created with AI' : q.source === 'todoist' ? 'From Todoist' : q.source === 'notion' ? 'From Notion' : q.source === 'google_tasks' ? 'From Google Tasks' : '',
+    q.postponeCount ? `Postponed ${q.postponeCount}×` : q.source === 'ai' ? 'Made in a chat' : q.source === 'todoist' ? 'From Todoist' : q.source === 'notion' ? 'From Notion' : q.source === 'google_tasks' ? 'From Google Tasks' : '',
   ].filter(Boolean)
   const names: string[] = []
   const items: Intent[] = []
@@ -519,12 +503,12 @@ function voice(m: GlassesModel): BuiltScreen {
   switch (v.state) {
     case 'listening': {
       const meter = bar(Math.min(1, v.level * 6), 10, '█', '▒')
-      text = `● REC  ${secs(v.elapsedMs)} / ${secs(v.limitMs)}\n${meter}\nSpeak now — e.g. “Create a quest to finish my slides before five”\nTap: send · Double-tap: cancel`
+      text = `● REC  ${secs(v.elapsedMs)} / ${secs(v.limitMs)}\n${meter}\nSpeak now, like “Create a quest to finish my slides before five”\nTap: send · Double tap: cancel`
       tap = { type: 'voice_stop' }
       break
     }
     case 'processing':
-      text = `Thinking…\n${v.transcript ? `“${v.transcript}”` : `Sending your words to ${m.aiLabel}`}\nDouble-tap: cancel`
+      text = `Thinking…\n${v.transcript ? `“${v.transcript}”` : 'One moment'}\nDouble tap: cancel`
       break
     case 'result':
       text = `${v.transcript ? `You: “${v.transcript}”\n` : ''}${v.message ?? ''}\nTap: continue`
@@ -542,7 +526,7 @@ function voice(m: GlassesModel): BuiltScreen {
       double = { type: 'back' }
       break
     default:
-      text = 'Tap to start listening (max 15 s)\nDouble-tap: back'
+      text = 'Tap to start listening (max 15 s)\nDouble tap: back'
       tap = { type: 'voice_start' }
       double = { type: 'back' }
   }
@@ -562,7 +546,7 @@ function voice(m: GlassesModel): BuiltScreen {
 function confirm(m: GlassesModel): BuiltScreen {
   const p = m.proposal
   if (!p) return home({ ...m, screen: { name: 'home' } })
-  const head = p.status === 'executing' ? 'WORKING…' : p.status === 'done' ? 'DONE · VERIFIED' : p.status === 'failed' ? 'FAILED — NOTHING CHANGED' : `CONFIRM: ${p.title.toUpperCase()}`
+  const head = p.status === 'executing' ? 'WORKING…' : p.status === 'done' ? 'DONE · VERIFIED' : p.status === 'failed' ? 'FAILED · NOTHING CHANGED' : `CONFIRM: ${p.title.toUpperCase()}`
   const text = [head, ...p.lines, `Target: ${p.target}`].join('\n')
   const pending = p.status === 'pending'
   return {
@@ -585,9 +569,9 @@ function calendar(m: GlassesModel): BuiltScreen {
   else {
     const upcoming = cal.events.filter((e) => e.status !== 'cancelled' && !e.allDay && e.end > m.now).sort((a, b) => a.start - b.start).slice(0, 3)
     if (!upcoming.length) lines.push('No more events today.')
-    for (const e of upcoming) lines.push(`${formatTime(e.start, m.tz)}–${formatTime(e.end, m.tz)} ${e.title}`)
+    for (const e of upcoming) lines.push(`${formatTime(e.start, m.tz)} to ${formatTime(e.end, m.tz)} ${e.title}`)
     const s = cal.freeSlots[0]
-    if (s) lines.push(`Free: ${formatTime(s.start, m.tz)}–${formatTime(s.end, m.tz)}`)
+    if (s) lines.push(`Free: ${formatTime(s.start, m.tz)} to ${formatTime(s.end, m.tz)}`)
   }
   const top = prioritizedQuests(m.save, m.now)[0]
   const names = cal.connected ? [top ? 'Find time for next quest' : 'Find 30 min', 'Refresh', 'Back'] : ['Back']
@@ -667,7 +651,7 @@ function message(m: GlassesModel, provider: MessageProviderId, id: string): Buil
     page: {
       screen: 'message',
       images: [],
-      texts: [{ id: 1, name: 'msg', x: 0, y: 0, w: 576, h: 196, content: fitText(note ? `${text}\n${note.kind === 'summary' ? 'AI summary' : 'AI translation'}: ${note.text}` : text, 576 - 12, 6), padding: 6 }],
+      texts: [{ id: 1, name: 'msg', x: 0, y: 0, w: 576, h: 196, content: fitText(note ? `${text}\n${note.kind === 'summary' ? 'Summary' : 'Translation'}: ${note.text}` : text, 576 - 12, 6), padding: 6 }],
       lists: [{ id: 2, name: 'msgactions', x: 0, y: 200, w: 576, h: 88, items: names, capture: true }],
     },
     items: intents,

@@ -8,21 +8,9 @@ import type { InboxItem, MessageProviderId } from '../src/shared/messages'
 import { inspectGithubToken } from './github'
 import { registerSharedTelegram, unregisterSharedTelegram, type TelegramState } from './telegram'
 
-/** Every account Questling can link through the shared /link page besides Calendar. */
 export type LinkProviderId = TaskProviderId | MessageProviderId
 const LABELS: Record<LinkProviderId, string> = { todoist: 'Todoist', notion: 'Notion', google_tasks: 'Google Tasks', gmail: 'Gmail', slack: 'Slack', telegram: 'Telegram', github: 'GitHub' }
 const GOOGLE_LINKS: readonly LinkProviderId[] = ['google_tasks', 'gmail']
-
-/**
- * Task integrations: Todoist, Notion and Google Tasks.
- *
- * Same security model as Calendar:
- *  - external-browser link with a short user code, single-use state (+ PKCE where the provider supports it),
- *  - access tokens live ONLY in this process's memory, bound to an opaque session handle (max 12 h),
- *  - refresh tokens are never requested or kept; a restart clears everything,
- *  - reads are minimized (id, title, due, done, list name); the only write is "mark done", and only
- *    after the user confirms it in the app; every write is read back and verified.
- */
 
 const LINK_TTL_MS = 10 * 60_000
 const SESSION_MAX_MS = 12 * 3600_000
@@ -58,12 +46,10 @@ export interface TaskSession {
   label: string
   writes: Map<string, ExternalTask>
   notion?: NotionShape
-  /** messages: whether a send/write scope was granted, own user id (Slack), reply idempotency */
   canSend: boolean
   userId?: string
   sent: Map<string, { id: string; to: string; at: number }>
   names: Map<string, string>
-  /** Telegram: the user's own bot, its update offset and a small in-memory message buffer */
   telegram?: TelegramState
 }
 
@@ -113,7 +99,6 @@ export function messageProvidersConfigured(cfg: ServerConfig): Record<MessagePro
   return {
     gmail: cfg.gmailEnabled && !!(cfg.googleClientId && cfg.googleClientSecret),
     slack: !!(cfg.slack.clientId && cfg.slack.clientSecret),
-    // Telegram needs no OAuth app: each user brings their own bot token on the /link page
     telegram: cfg.telegram.enabled,
     github: cfg.github.enabled,
   }
@@ -124,11 +109,8 @@ function linkConfigured(cfg: ServerConfig, provider: LinkProviderId): boolean {
 }
 
 export function redirectUri(cfg: ServerConfig, provider: LinkProviderId): string {
-  // Google Tasks and Gmail reuse the Calendar redirect URI, so no extra Google Cloud setup is needed.
   return GOOGLE_LINKS.includes(provider) ? cfg.googleRedirectUri : `${cfg.appBaseUrl}/api/auth/${provider}/callback`
 }
-
-// ---------------------------------------------------------------- link flow
 
 export function startTaskLink(cfg: ServerConfig, provider: LinkProviderId, now = Date.now()) {
   if (!linkConfigured(cfg, provider)) throw new HttpError(503, 'integration_not_configured')
@@ -146,7 +128,6 @@ export function isTaskCode(raw: string): boolean {
   return codes.has(normalizeCode(raw))
 }
 
-/** The provider a pending user code belongs to (the /link page shows a token form for Telegram). */
 export function linkProviderForCode(raw: string, now = Date.now()): LinkProviderId | null {
   sweep(now)
   const id = codes.get(normalizeCode(raw))
@@ -154,7 +135,6 @@ export function linkProviderForCode(raw: string, now = Date.now()): LinkProvider
   return link && !link.token && link.expiresAt >= now ? link.provider : null
 }
 
-/** Completes a link that needs no OAuth redirect (Telegram bot token pasted on the /link page). */
 export function completeDirectLink(raw: string, provider: LinkProviderId, token: NonNullable<Link['token']>, now = Date.now()): boolean {
   sweep(now)
   const id = codes.get(normalizeCode(raw))
@@ -167,7 +147,6 @@ export function isTaskState(state: string | null): boolean {
   return !!state && states.has(state)
 }
 
-/** Which provider a pending OAuth state belongs to (Google Tasks and Gmail share a redirect URI). */
 export function providerForState(state: string | null): LinkProviderId | null {
   const id = state ? states.get(state) : undefined
   return id ? (links.get(id)?.provider ?? null) : null
@@ -188,7 +167,6 @@ export function taskAuthorizeUrl(cfg: ServerConfig, rawCode: string, now = Date.
     u.searchParams.set('client_id', cfg.googleClientId!)
     u.searchParams.set('redirect_uri', redirectUri(cfg, link.provider))
     u.searchParams.set('response_type', 'code')
-    // Gmail: headers only (no message bodies) + send; never modify, delete or read full mail
     u.searchParams.set('scope', link.provider === 'gmail' ? `${GMAIL_METADATA_SCOPE} ${GMAIL_SEND_SCOPE}` : GOOGLE_TASKS_SCOPE)
     u.searchParams.set('access_type', 'online')
     u.searchParams.set('include_granted_scopes', 'false')
@@ -201,14 +179,12 @@ export function taskAuthorizeUrl(cfg: ServerConfig, rawCode: string, now = Date.
   if (link.provider === 'slack') {
     const u = new URL(cfg.slack.authUrl)
     u.searchParams.set('client_id', cfg.slack.clientId!)
-    // user token: find mentions of you, post replies you confirm, and resolve names
     u.searchParams.set('user_scope', 'search:read,chat:write,users:read')
     u.searchParams.set('redirect_uri', redirectUri(cfg, 'slack'))
     u.searchParams.set('state', link.state)
     return u.toString()
   }
   if (link.provider === 'github') {
-    // OAuth app: only the notifications scope (read notifications, mark them read)
     const u = new URL(cfg.github.authUrl)
     u.searchParams.set('client_id', cfg.github.clientId!)
     u.searchParams.set('redirect_uri', redirectUri(cfg, 'github'))
@@ -220,7 +196,6 @@ export function taskAuthorizeUrl(cfg: ServerConfig, rawCode: string, now = Date.
   if (link.provider === 'todoist') {
     const u = new URL(cfg.todoist.authUrl)
     u.searchParams.set('client_id', cfg.todoist.clientId!)
-    // least privilege that still allows "mark done"
     u.searchParams.set('scope', 'data:read_write')
     u.searchParams.set('state', link.state)
     return u.toString()
@@ -331,7 +306,7 @@ export async function handleTaskCallback(cfg: ServerConfig, provider: LinkProvid
     if (!resp.ok || !t.success) return fail(link, 'Notion did not accept the authorization. Please try again.')
     link.token = { accessToken: t.data.access_token, expiresAt: cap(t.data.expires_in ? t.data.expires_in * 1000 - 60_000 : SESSION_MAX_MS), label: t.data.workspace_name ? `Notion · ${t.data.workspace_name.slice(0, 40)}` : 'Notion', canSend: true }
   }
-  return { ok: true, message: `${label} connected. Return to Questling — it will finish linking automatically.` }
+  return { ok: true, message: `${label} connected. Go back to Questling. It finishes connecting by itself.` }
 }
 
 function fail(link: Link, message: string) {
@@ -388,12 +363,10 @@ export async function disconnectTasks(cfg: ServerConfig, handle: string | undefi
   const s = handle ? sessions.get(handle) : undefined
   if (!s) return { revoked: false }
   sessions.delete(s.handle)
-  // Telegram: the token is the user's own bot; Questling forgets it (revoke it in @BotFather → /revoke if wanted)
   if (s.provider === 'telegram' && s.telegram?.ownerId) unregisterSharedTelegram(s.telegram)
   if (s.provider === 'telegram' || (s.provider === 'github' && !(cfg.github.clientId && s.accessToken.startsWith('gho_')))) return { revoked: false }
   try {
     if (s.provider === 'github') {
-      // OAuth app token: revoke it (DELETE /applications/{client_id}/token)
       const r = await fetch(`${cfg.github.apiBase}/applications/${encodeURIComponent(cfg.github.clientId!)}/token`, { method: 'DELETE', headers: { authorization: basic(cfg.github.clientId!, cfg.github.clientSecret!), accept: 'application/vnd.github+json', 'content-type': 'application/json' }, body: JSON.stringify({ access_token: s.accessToken }), signal: AbortSignal.timeout(8000) })
       return { revoked: r.status === 204 }
     }
@@ -415,7 +388,6 @@ export async function disconnectTasks(cfg: ServerConfig, handle: string | undefi
       })
       return { revoked: r.ok }
     }
-    // Todoist API v1: DELETE /access_tokens (as in Doist's official client). Server-to-Todoist only; never logged.
     const q = new URLSearchParams({ client_id: cfg.todoist.clientId!, client_secret: cfg.todoist.clientSecret!, access_token: s.accessToken })
     const r = await fetch(`${cfg.todoist.apiBase}/access_tokens?${q}`, { method: 'DELETE', signal: AbortSignal.timeout(8000) })
     return { revoked: r.ok }
@@ -423,8 +395,6 @@ export async function disconnectTasks(cfg: ServerConfig, handle: string | undefi
     return { revoked: false }
   }
 }
-
-// ---------------------------------------------------------------- provider HTTP
 
 export async function pfetch(s: TaskSession, url: string, init: RequestInit & { extraHeaders?: Record<string, string> } = {}): Promise<Response> {
   let r: Response
@@ -455,8 +425,6 @@ async function body<T>(r: Response, schema: z.ZodType<T>, code = 'tasks_malforme
 }
 
 const MAX_TASKS = 60
-
-// ---- Todoist (API v1)
 
 const TodoistTask = z.object({
   id: z.union([z.string(), z.number()]).transform(String),
@@ -490,20 +458,16 @@ async function todoistComplete(cfg: ServerConfig, s: TaskSession, taskId: string
   if (prior.done) return { task: prior, note: 'Already done in Todoist.' }
   const r = await pfetch(s, `${cfg.todoist.apiBase}/tasks/${encodeURIComponent(taskId)}/close`, { method: 'POST', extraHeaders: { 'x-request-id': proposalId } })
   if (!r.ok) throw new HttpError(502, 'task_complete_failed')
-  // verify: a closed task reads back checked (or is no longer active); a recurring one moves to its next date
   const after = await pfetch(s, `${cfg.todoist.apiBase}/tasks/${encodeURIComponent(taskId)}`)
   if (after.status === 404) return { task: { ...prior, done: true }, note: null }
   const t = fromTodoist(await body(after, TodoistTask))
   if (t.done) return { task: t, note: null }
-  if (prior.recurring && t.due !== prior.due) return { task: t, note: 'Recurring task — this occurrence is done; the next one is scheduled.' }
+  if (prior.recurring && t.due !== prior.due) return { task: t, note: 'Recurring task. This one is done and the next one is already scheduled.' }
   throw new HttpError(502, 'task_complete_unverified')
 }
 
-// ---- Google Tasks (default list)
-
 const GTask = z.object({ id: z.string(), title: z.string().default(''), status: z.string().default('needsAction'), due: z.string().nullish(), deleted: z.boolean().optional(), hidden: z.boolean().optional() })
 function fromGTask(t: z.infer<typeof GTask>): ExternalTask {
-  // Google Tasks keeps only the date of "due"; the time part is always midnight UTC and must be ignored.
   const d = parseDue(t.due ? t.due.slice(0, 10) : null)
   return { id: t.id, title: (t.title || '(untitled)').slice(0, 200), ...d, done: t.status === 'completed', recurring: false, list: 'My Tasks' }
 }
@@ -533,8 +497,6 @@ async function gtasksComplete(cfg: ServerConfig, s: TaskSession, taskId: string)
   return { task: t, note: null }
 }
 
-// ---- Notion (API 2025-09-03: data sources)
-
 const RichText = z.array(z.object({ plain_text: z.string().default('') })).default([])
 const PropSchema = z.object({ type: z.string() }).passthrough()
 const DataSource = z.object({ id: z.string(), title: RichText, properties: z.record(z.string(), PropSchema).default({}) })
@@ -543,7 +505,6 @@ function notionHeaders(cfg: ServerConfig) {
   return { 'notion-version': cfg.notion.version }
 }
 
-/** Work out which properties mean title / done / due. Returns null if the data source can't hold tasks. */
 export function notionShape(ds: z.infer<typeof DataSource>): NotionShape | null {
   const entries = Object.entries(ds.properties)
   const title = entries.find(([, p]) => p.type === 'title')?.[0]
@@ -630,8 +591,6 @@ async function notionComplete(cfg: ServerConfig, s: TaskSession, taskId: string)
   return { task: t, note: null }
 }
 
-// ---- Notion notes ("Ask my notes"): pages shared with the connection, titles + short excerpts only
-
 const NotionSearchPage = z
   .object({ object: z.string(), id: z.string(), last_edited_time: z.string().optional(), properties: z.record(z.string(), z.object({ type: z.string(), title: RichText.optional() }).passthrough()).default({}) })
   .passthrough()
@@ -679,11 +638,6 @@ async function notionPageLines(cfg: ServerConfig, s: TaskSession, id: string): P
 
 export const NotesSearchSchema = z.object({ q: z.string().trim().min(2).max(200) })
 
-/**
- * Finds the Notion pages (shared with this connection) that answer a question. Notion's search
- * matches titles, so it searches the question's keywords plus the most recently edited pages,
- * reads up to five candidates and returns at most three: title + an excerpt around the keywords.
- */
 export async function searchNotes(cfg: ServerConfig, s: TaskSession, q: string): Promise<NoteHit[]> {
   requireKind(s, 'tasks')
   if (s.provider !== 'notion') throw new HttpError(400, 'notes_need_notion')
@@ -704,8 +658,6 @@ export async function searchNotes(cfg: ServerConfig, s: TaskSession, q: string):
   return hits.slice(0, 3).map((x) => ({ id: x.p.id.slice(0, 64), title: x.title, text: excerpt(x.lines, kws, 1200), editedAt: edited(x.p) || null }))
 }
 
-// ---------------------------------------------------------------- public operations
-
 export function requireKind(s: TaskSession, kind: 'tasks' | 'messages'): void {
   const isMsg = s.provider === 'gmail' || s.provider === 'slack' || s.provider === 'telegram' || s.provider === 'github'
   if (isMsg !== (kind === 'messages')) throw new HttpError(400, 'wrong_connection_kind')
@@ -718,7 +670,6 @@ export async function listTasks(cfg: ServerConfig, s: TaskSession, sourceId: str
   else if (s.provider === 'google_tasks') out = { tasks: await gtasksList(cfg, s), sources: [], selected: null }
   else out = await notionList(cfg, s, sourceId)
   const open = out.tasks.filter((t) => !t.done)
-  // due first (soonest), then undated; cap the payload
   open.sort((a, b) => (a.due ?? Infinity) - (b.due ?? Infinity))
   return { ...out, tasks: open.slice(0, MAX_TASKS), label: s.provider === 'notion' && s.notion ? `Notion · ${s.notion.name}` : s.label }
 }

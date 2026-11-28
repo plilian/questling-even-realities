@@ -21,7 +21,6 @@ export interface RenderStats {
   lastScreen: string
 }
 
-/** One adapter interface for the real Even host bridge and the labelled browser preview. */
 export interface Device {
   readonly kind: 'even' | 'preview'
   readonly label: string
@@ -33,7 +32,6 @@ export interface Device {
   onAudio(cb: (pcm: Uint8Array) => void): () => void
   startMic(): Promise<boolean>
   stopMic(): Promise<void>
-  /** root double-tap: system exit confirmation (QA rule) */
   requestExit(): Promise<void>
   stats(): RenderStats
   dispose(): void

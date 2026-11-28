@@ -36,7 +36,6 @@ export interface TaskService {
   cancelLink(): void
   list(sourceId?: string | null): Promise<TaskListResult>
   complete(input: { proposalId: string; taskId: string }): Promise<CompleteResult>
-  /** Notion: pages shared with Questling that answer a question (title + short excerpt) */
   searchNotes?(q: string): Promise<NoteHit[]>
   disconnect(): Promise<{ revoked: boolean }>
   onChange: (() => void) | null
@@ -45,10 +44,6 @@ export interface TaskService {
 const ListResp = z.object({ tasks: z.array(ExternalTaskSchema), sources: z.array(TaskSourceSchema).default([]), selected: z.string().nullable().default(null), label: z.string(), fetchedAt: z.number() })
 const CompleteResp = z.object({ task: ExternalTaskSchema, verified: z.literal(true), reconciled: z.boolean(), note: z.string().nullable().default(null) })
 
-/**
- * Live task provider through the Questling proxy. Like Calendar, the session handle lives in
- * memory only (never in storage, the save or an export) — a reload means linking again.
- */
 export class LiveTasks implements TaskService {
   readonly mode = 'live' as const
   private handle: string | null = null
@@ -108,7 +103,7 @@ export class LiveTasks implements TaskService {
         if (r.status === 'denied') return this.set({ state: 'permission_missing' })
         if (r.status === 'expired') return this.set({ state: 'disconnected' })
       } catch {
-        /* transient — keep polling until expiry */
+        /* transient, keep polling until expiry */
       }
       this.pollTimer = setTimeout(tick, 2500)
     }
@@ -176,10 +171,6 @@ export class LiveTasks implements TaskService {
   }
 }
 
-/**
- * Demo task sources: SYNTHETIC tasks, clearly labelled as demo in the UI.
- * Never presented as a live Todoist/Notion/Google account.
- */
 export class DemoTasks implements TaskService {
   readonly mode = 'demo' as const
   private tasks: ExternalTask[]
@@ -222,7 +213,6 @@ export class DemoTasks implements TaskService {
     return this.status()
   }
   cancelLink() {}
-  /** demo notes: SYNTHETIC Notion pages, ranked the same way the server ranks real ones */
   async searchNotes(q: string): Promise<NoteHit[]> {
     if (this.provider !== 'notion') throw new ApiError(400, 'notes_need_notion')
     if (!this.linked) throw new ApiError(401, 'tasks_not_connected')

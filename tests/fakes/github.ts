@@ -1,8 +1,6 @@
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 
-/** Contract fake of the GitHub REST endpoints Questling uses (/user, /notifications, thread read). TEST DOUBLE only. */
-// Built at runtime so secret scanners never see a token-shaped literal in the repository.
 export const FAKE_GH_TOKEN = ['ghp', 'FakeTokenForQuestlingTests0123456789abcd'].join('_')
 export class FakeGitHub {
   server!: Server
@@ -11,7 +9,6 @@ export class FakeGitHub {
   ignoreWrites = false
   threads: Array<{ id: string; unread: boolean; reason: string; updated_at: string; subject: { title: string; type: string }; repository: { full_name: string } }> = []
   calls: string[] = []
-  /** OAuth app (“Sign in with GitHub”) */
   codes = new Set<string>()
   oauthTokens = new Set<string>()
   revoked: string[] = []

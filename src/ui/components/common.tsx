@@ -8,8 +8,6 @@ import { levelInfo } from '../../game/rules'
 
 export const asset = (p: string) => `./assets/${p}`
 
-/** Painted icons (skills, categories, items, medals) scale smoothly; the small generated ones stay pixel-crisp. */
-/** Dialogue inside a <q> already gets outer quotes: turn inner double quotes into single ones. */
 export function nestQuotes(text: string): string {
   return text.replace(/["“]([^"“”]*)["”]/g, '‘$1’')
 }
@@ -34,7 +32,6 @@ export function shortDate(now: number, tz: string): string {
   return `${p.weekday}, ${SHORT_M[p.month - 1]} ${p.day}`
 }
 
-/** Small hand-drawn sprig used beside the title mark. */
 export function Sprig({ flip = false }: { flip?: boolean }) {
   return (
     <svg viewBox="0 0 26 14" aria-hidden="true" style={{ transform: flip ? 'scaleX(-1)' : undefined }}>
@@ -51,7 +48,6 @@ export function longDate(now: number, tz: string): { weekday: string; date: stri
   return { weekday: DAYS[wd]!, date: `${p.day} ${MONTHS[p.month - 1]}` }
 }
 
-/** Segmented XP bar (20 pips) — reads like a game meter, not a web progress bar. */
 export function XpPips({ totalXp }: { totalXp: number }) {
   const li = levelInfo(totalXp)
   const on = Math.round((li.into / li.need) * 20)
@@ -114,13 +110,12 @@ export function QuestMeta({ q, now, tz }: { q: Quest; now: number; tz: string })
         +{q.reward.xp} XP{q.skill ? ` · ${q.skill}+${q.reward.skillPoints}` : ''}
       </span>
       {q.postponeCount > 0 && <span>moved {q.postponeCount}×</span>}
-      {q.source === 'ai' && <span>via AI</span>}
+      {q.source === 'ai' && <span>from chat</span>}
       {(q.source === 'todoist' || q.source === 'notion' || q.source === 'google_tasks') && <span>from {TASK_PROVIDER_LABELS[q.source]}</span>}
     </div>
   )
 }
 
-/** One journal entry. The wax seal completes the quest (self-reported, rewarded once). */
 export function Entry({ q, now, tz, onOpen, onComplete, tag, rail }: { q: Quest; now: number; tz: string; onOpen?: () => void; onComplete?: () => void; tag?: boolean; rail?: string }) {
   const done = q.status === 'completed'
   return (
@@ -179,4 +174,29 @@ export function useTicker(ms: number) {
     const t = setInterval(() => setN((n) => n + 1), ms)
     return () => clearInterval(t)
   }, [ms])
+}
+
+export async function copyLink(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard) {
+      await navigator.clipboard.writeText(text)
+      return true
+    }
+  } catch {
+    /* fall through */
+  }
+  try {
+    const t = document.createElement('textarea')
+    t.value = text
+    t.setAttribute('readonly', '')
+    t.style.position = 'fixed'
+    t.style.opacity = '0'
+    document.body.appendChild(t)
+    t.select()
+    const ok = document.execCommand('copy')
+    t.remove()
+    return ok
+  } catch {
+    return false
+  }
 }

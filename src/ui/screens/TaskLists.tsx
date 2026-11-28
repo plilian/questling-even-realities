@@ -1,7 +1,9 @@
 import { app, useApp } from '../useApp'
+import { copyLink } from '../components/common'
 import { formatDateTime, formatRelative } from '../../shared/time'
 import { TASK_PROVIDER_BLURBS, TASK_PROVIDER_IDS, type TaskProviderId } from '../../shared/tasks'
 import type { TaskView } from '../../app/controller'
+import { friendly, stateLabel } from '../../shared/friendly'
 
 const DAY_FMT = new Intl.DateTimeFormat('en', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
 
@@ -26,34 +28,34 @@ function TaskProviderCard({ v }: { v: TaskView }) {
           <span className="small muted">{TASK_PROVIDER_BLURBS[v.provider]}</span>
         </div>
         <span className={`pill ${pill}`}>
-          <i /> {st.state === 'demo' ? 'demo' : st.state.replace('_', ' ')}
+          <i /> {stateLabel(st.state)}
         </span>
       </div>
 
       {!live && st.state !== 'linking' && (
         <>
-          {st.state === 'expired' && <p className="small" style={{ color: 'var(--warn)' }}>Access ended (sessions are short by design). Reconnect to continue.</p>}
+          {st.state === 'expired' && <p className="small" style={{ color: 'var(--warn)' }}>You were signed out. Connect again to continue.</p>}
           {st.state === 'permission_missing' && <p className="small" style={{ color: 'var(--warn)' }}>Permission was not granted, so nothing was connected.</p>}
-          {st.state === 'unavailable' && <p className="small" style={{ color: 'var(--warn)' }}>Couldn’t reach the Questling server ({st.reason.replace(/_/g, ' ')}).</p>}
+          {st.state === 'unavailable' && <p className="small" style={{ color: 'var(--warn)' }}>Couldn’t reach Questling ({friendly(st.reason)}). Try again in a moment.</p>}
           <button type="button" className="btn block" disabled={!v.configured} onClick={() => void app.connectTasks(v.provider)}>
             Connect {v.name}
           </button>
-          {!v.configured && <p className="tiny muted">{s.server.reachable ? 'Not set up on this server yet (setup: docs/DEPLOYMENT.md).' : 'Server offline.'}</p>}
+          {!v.configured && <p className="tiny muted">{s.server.reachable ? 'Not available yet.' : 'Offline right now.'}</p>}
         </>
       )}
 
       {st.state === 'linking' && (
         <>
-          <p className="small">Sign in happens in a real browser, not inside the glasses app. Open this page on your phone or computer and enter the code:</p>
+          <p className="small">Sign in in your browser, on your phone or computer. Open this page:</p>
           <div className="receipt" style={{ textAlign: 'center' }}>
             <div className="line" style={{ wordBreak: 'break-all', fontSize: 15 }}>
-              {st.linkUrl}
+              {st.linkUrl}?code={st.userCode}
             </div>
             <div style={{ font: '700 30px/1.2 ui-monospace, monospace', letterSpacing: '0.16em', margin: '6px 0' }}>{st.userCode}</div>
-            <div className="target">Code expires {formatRelative(st.expiresAt, Date.now())}. Questling links itself when you finish.</div>
+            <div className="target">The code ends {formatRelative(st.expiresAt, Date.now())}. Questling connects by itself when you finish.</div>
           </div>
           <div className="grid2">
-            <button type="button" className="btn" onClick={() => void navigator.clipboard?.writeText(`${st.linkUrl}?code=${st.userCode}`).then(() => app.toast('Link copied'))}>
+            <button type="button" className="btn" onClick={() => void copyLink(`${st.linkUrl}?code=${st.userCode}`).then((ok) => app.toast(ok ? 'Link copied: paste it into your browser' : 'Could not copy. Type the link shown above into your browser', ok ? 'info' : 'warn'))}>
               Copy link
             </button>
             <button type="button" className="btn" onClick={() => app.cancelTaskLink(v.provider)}>
@@ -67,7 +69,7 @@ function TaskProviderCard({ v }: { v: TaskView }) {
         <>
           <p className="tiny muted" style={{ margin: '0 0 8px' }}>
             {v.label}
-            {st.state === 'connected' ? ` · access ends ${formatDateTime(st.expiresAt, s.tz)}` : ' · synthetic tasks, nothing leaves this device'}
+            {st.state === 'connected' ? ` · access ends ${formatDateTime(st.expiresAt, s.tz)}` : ' · demo tasks, nothing leaves this device'}
             {v.fetchedAt ? ` · refreshed ${formatRelative(v.fetchedAt, Date.now())}` : ''}
           </p>
           {v.provider === 'notion' && v.sources.length > 1 && (
@@ -86,7 +88,7 @@ function TaskProviderCard({ v }: { v: TaskView }) {
           {v.provider === 'notion' && !v.busy && v.fetchedAt && !v.selected && (
             <p className="small" style={{ color: 'var(--warn)' }}>No shared database looks like a task list. Share one with a title and a “Done” checkbox (or a Status property) with Questling in Notion.</p>
           )}
-          {v.error && <p className="small" style={{ color: 'var(--warn)' }}>Couldn’t load tasks ({v.error.replace(/_/g, ' ')}).</p>}
+          {v.error && <p className="small" style={{ color: 'var(--warn)' }}>Couldn’t load tasks: {friendly(v.error)}.</p>}
           {v.tasks.length > 0 ? (
             <ul className="task-import">
               {v.tasks.slice(0, SHOWN).map((t) => (
@@ -147,7 +149,7 @@ export function TaskIntegrations() {
         <span className="tiny muted">optional</span>
       </div>
       <p className="small muted" style={{ margin: '0 2px 10px' }}>
-        Bring tasks you already keep elsewhere into your quest journal. Questling reads only titles and due dates, and the only thing it can change is marking a task done — after you confirm.
+        Bring tasks you already keep elsewhere into your quest journal. Questling reads only titles and due dates, and the only thing it can change is marking a task done, after you confirm.
       </p>
       {order.map((p) => (
         <TaskProviderCard key={p} v={s.tasks[p]} />

@@ -9,12 +9,6 @@ import { containsForbidden, containsProfanity } from '../companion/policy'
 import type { RefMap } from './context'
 import { rewardFor } from '../game/rules'
 
-/**
- * Action lifecycle: intent → validate & resolve refs → immutable proposal
- * (id, normalized params, target, expiry, version) → explicit user confirmation → staleness
- * re-check → trusted executor → verified result. Confirmation requirements are decided HERE,
- * in trusted code — never by a model-provided flag.
- */
 export const PROPOSAL_TTL_MS = 5 * 60_000
 
 export type ProposalParams =
@@ -71,11 +65,11 @@ export function calendarCreateProposal(
   if (input.start > ctx.now + 60 * 86400_000) return 'start_too_far'
   const end = input.start + input.minutes * 60_000
   const conflicts = conflictsWith(ctx.events, input.start, end)
-  const warnings = conflicts.map((c) => `Overlaps “${c.title}” (${formatTime(c.start, ctx.tz)}–${formatTime(c.end, ctx.tz)})`)
+  const warnings = conflicts.map((c) => `Overlaps “${c.title}” (${formatTime(c.start, ctx.tz)} to ${formatTime(c.end, ctx.tz)})`)
   return mk(
     { kind: 'calendar_create', title, start: input.start, end, timeZone: ctx.tz, questId: input.questId },
     'Create calendar event',
-    [`“${title}”`, `${formatDateTime(input.start, ctx.tz)}–${formatTime(end, ctx.tz)} (${ctx.tz})`, `${formatDuration(input.minutes)} · no attendees · default reminders`, ...warnings],
+    [`“${title}”`, `${formatDateTime(input.start, ctx.tz)} to ${formatTime(end, ctx.tz)} (${ctx.tz})`, `${formatDuration(input.minutes)} · no attendees · default reminders`, ...warnings],
     ctx.calendarLabel,
     true,
     ctx.source,
@@ -85,7 +79,6 @@ export function calendarCreateProposal(
   )
 }
 
-/** “Plan my day”: book several focus blocks with ONE confirmation; each block is created and verified separately. */
 export function calendarBlocksProposal(
   blocks: Array<{ title: string; start: number; end: number; questId?: string }>,
   ctx: { now: number; tz: string; revision: number; events: CalendarEvent[]; calendarLabel: string; source: Proposal['source'] },
@@ -103,8 +96,8 @@ export function calendarBlocksProposal(
     if (b.start < ctx.now - 60_000) return 'start_in_past'
     if (b.start > ctx.now + 60 * 86400_000) return 'start_too_far'
     clean.push({ title, start: b.start, end: b.end, questId: b.questId })
-    lines.push(`“${title}” · ${formatDateTime(b.start, ctx.tz)}–${formatTime(b.end, ctx.tz)}`)
-    for (const c of conflictsWith(ctx.events, b.start, b.end)) warnings.push(`“${title}” overlaps “${c.title}” (${formatTime(c.start, ctx.tz)}–${formatTime(c.end, ctx.tz)})`)
+    lines.push(`“${title}” · ${formatDateTime(b.start, ctx.tz)} to ${formatTime(b.end, ctx.tz)}`)
+    for (const c of conflictsWith(ctx.events, b.start, b.end)) warnings.push(`“${title}” overlaps “${c.title}” (${formatTime(c.start, ctx.tz)} to ${formatTime(c.end, ctx.tz)})`)
   }
   return mk(
     { kind: 'calendar_create_many', blocks: clean, timeZone: ctx.tz },
@@ -119,7 +112,6 @@ export function calendarBlocksProposal(
   )
 }
 
-/** Convert one validated AI action into a proposal (or an error code). Read-only actions return null. */
 export function proposalFromAction(
   a: AiAction,
   ctx: { save: SaveV1; now: number; tz: string; refs: RefMap; events: CalendarEvent[]; calendarConnected: boolean; calendarLabel: string; source: Proposal['source']; inboxLabel?: (p: MessageProviderId) => string },
@@ -204,7 +196,7 @@ export function proposalFromAction(
       return mk(
         { kind: 'calendar_update', eventId: ev.id, etag: ev.etag, oldStart: ev.start, oldEnd: ev.end, start, end, timeZone: ctx.tz, title: ev.title },
         'Reschedule event',
-        [`“${ev.title}”`, `From ${formatDateTime(ev.start, ctx.tz)}–${formatTime(ev.end, ctx.tz)}`, `To ${formatDateTime(start, ctx.tz)}–${formatTime(end, ctx.tz)}`, 'Attendees are not notified', ...conflicts],
+        [`“${ev.title}”`, `From ${formatDateTime(ev.start, ctx.tz)} to ${formatTime(ev.end, ctx.tz)}`, `To ${formatDateTime(start, ctx.tz)} to ${formatTime(end, ctx.tz)}`, 'Attendees are not notified', ...conflicts],
         ctx.calendarLabel,
         true,
         ctx.source,
@@ -238,22 +230,16 @@ export function proposalFromAction(
       )
     }
     default:
-      return null // read-only / navigation actions are handled by the controller
+      return null
   }
 }
 
-/** Merge several AI create_local_quest proposals (goal breakdown) into one reviewable batch. */
 export function mergeQuestProposals(ps: Proposal[], tz: string): Proposal {
   const quests = ps.flatMap((p) => (p.params.kind === 'create_quests' ? p.params.quests : []))
   const first = ps[0]!
   return { ...first, params: { kind: 'create_quests', quests }, title: `Create ${quests.length} quests`, lines: quests.map((q) => questCreateLines(q, tz)) }
 }
 
-/** Re-check that a proposal is still current before executing (expiry, replay, stale data). */
-/**
- * A reply the user sends from their own Gmail/Slack. Shown verbatim; the exact text is what gets sent.
- * Outgoing text is always clean, whatever the companion's language mode (it speaks for the user).
- */
 export function messageReplyProposal(
   input: { provider: MessageProviderId; messageId: string; to: string; about: string; where: string; body: string; canReply: boolean },
   ctx: { now: number; revision: number; source: Proposal['source']; target: string },
@@ -270,7 +256,6 @@ export function messageReplyProposal(
     [
       input.provider === 'gmail' ? `To ${input.to} · Re: ${input.about}` : input.provider === 'telegram' ? `To ${input.to} · ${input.where === 'Telegram' ? 'private chat' : input.where}` : `To ${input.to} · thread in ${input.where}`,
       `“${body}”`,
-      // Telegram bot mode (DM to the bot or a group it is in) answers as the bot; Business connections answer as the user
       input.provider === 'telegram' && input.where !== 'Telegram' ? `Sent by your Telegram bot. Nothing is sent until you confirm.` : `Sent from your ${app} as you. Nothing is sent until you confirm.`,
     ],
     ctx.target,
@@ -281,7 +266,6 @@ export function messageReplyProposal(
   )
 }
 
-/** Write-back of a finished quest to the task list it came from. External, so it always needs confirmation. */
 export function taskCompleteProposal(
   input: { provider: TaskProviderId; taskId: string; title: string; questId: string },
   ctx: { now: number; revision: number; source: Proposal['source']; target: string },
@@ -289,7 +273,7 @@ export function taskCompleteProposal(
   return mk(
     { kind: 'task_complete', ...input },
     'Tick it off at the source?',
-    [`Mark “${input.title}” as done`, `in ${ctx.target}`, 'Your quest reward is already counted — this only updates that list.'],
+    [`Mark “${input.title}” as done`, `in ${ctx.target}`, 'Your quest reward is already counted. This only updates that list.'],
     ctx.target,
     true,
     ctx.source,

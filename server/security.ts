@@ -2,8 +2,6 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { ServerConfig } from './config'
 
-/** All server state is bounded, in-memory and expires. Restart clears everything. */
-
 export class HttpError extends Error {
   constructor(
     public status: number,
@@ -27,7 +25,6 @@ export function securityHeaders(res: ServerResponse) {
   res.setHeader('x-frame-options', 'DENY')
 }
 
-/** CORS for an explicit allowlist. CORS is not authorization — every API route also requires an access token. */
 export function applyCors(req: IncomingMessage, res: ServerResponse, cfg: ServerConfig): boolean {
   const origin = req.headers.origin
   if (origin && cfg.allowedOrigins.includes(origin)) {
@@ -64,7 +61,6 @@ export async function readJson(req: IncomingMessage, maxBytes: number): Promise<
   }
 }
 
-/** Small urlencoded form body (the /link page's Telegram token form). */
 export async function readForm(req: IncomingMessage, maxBytes: number): Promise<URLSearchParams> {
   const type = req.headers['content-type'] ?? ''
   if (!type.includes('application/x-www-form-urlencoded')) throw new HttpError(415, 'form_required')
@@ -88,7 +84,6 @@ export function safeEqual(a: string, b: string): boolean {
   return ab.length === bb.length && timingSafeEqual(ab, bb)
 }
 
-// ---- short-lived access tokens (operator access code → signed token) ----
 const ACCESS_TTL_MS = 12 * 3600_000
 
 export function issueAccessToken(cfg: ServerConfig, now = Date.now()): { token: string; expiresAt: number; sid: string } {
@@ -116,7 +111,6 @@ export function bearer(req: IncomingMessage): string | undefined {
   return h.slice(7).trim()
 }
 
-// ---- rate limiting & budget ----
 export class RateLimiter {
   private hits = new Map<string, number[]>()
   constructor(
@@ -160,7 +154,6 @@ export class DailyBudget {
   }
 }
 
-/** Redacted access log: method, route, status, duration. Never bodies, headers, tokens or query strings. */
 export function logRequest(method: string, path: string, status: number, ms: number) {
   const route = path.split('?')[0]!.replace(/\/[A-Za-z0-9_-]{20,}/g, '/:id')
   console.log(`[api] ${method} ${route} ${status} ${ms}ms`)

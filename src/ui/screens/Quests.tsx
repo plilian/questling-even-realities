@@ -6,6 +6,7 @@ import { CATEGORIES, DIFFICULTIES, SKILLS, SKILL_HINTS, type Category, type Diff
 import { dayKey, parseLocalDateTime, toLocalInput } from '../../shared/time'
 import { Entry, QuestMeta, Seg, Sheet } from '../components/common'
 import { onNewQuestRequest } from '../uiEvents'
+import { friendly } from '../../shared/friendly'
 
 type Filter = 'open' | Category | 'done' | 'archive'
 
@@ -48,7 +49,7 @@ export function Quests() {
         <span className="ribbon" aria-hidden="true" />
         {empty && (
           <div className="empty" style={{ paddingBottom: 8 }}>
-            <p style={{ color: 'var(--ink-soft)' }}>{filter === 'done' ? 'No victories yet — the first one is the sweetest.' : 'Nothing here. A quiet page is fine too.'}</p>
+            <p style={{ color: 'var(--ink-soft)' }}>{filter === 'done' ? 'No victories yet. The first one is the sweetest.' : 'Nothing here. A quiet page is fine too.'}</p>
             <button type="button" className="btn primary" onClick={() => setEditing('new')}>
               Write a quest
             </button>
@@ -175,7 +176,7 @@ export function Quests() {
             )}
           </div>
           <p className="tiny faint" style={{ marginBottom: 0 }}>
-            Completion is on your honour. Each quest pays out once — never for chatting or calendar changes.
+            Completion is on your honour. Each quest pays out once, never for chatting or calendar changes.
           </p>
         </Sheet>
       )}
@@ -199,7 +200,7 @@ function QuestEditor({ quest, onClose }: { quest: Quest | null; onClose: () => v
   const save = async () => {
     const t = title.trim()
     if (!t) return setErr('Give your quest a title.')
-    if (!(minutes >= 1 && minutes <= 600)) return setErr('Estimate must be 1–600 minutes.')
+    if (!(minutes >= 1 && minutes <= 600)) return setErr('Estimate must be between 1 and 600 minutes.')
     let dl: { at: number; tz: string } | undefined
     if (deadline) {
       const at = parseLocalDateTime(deadline, s.tz)
@@ -211,7 +212,7 @@ function QuestEditor({ quest, onClose }: { quest: Quest | null; onClose: () => v
       ? await app.questCommand({ type: 'quest/edit', id: quest.id, patch: { title: t, description: description.trim() || undefined, category, difficulty, estimatedMinutes: minutes, skill: sk, deadline: dl } })
       : await app.questCommand({ type: 'quest/create', input: { title: t, description: description.trim() || undefined, category, difficulty, estimatedMinutes: minutes, skill: sk, deadline: dl, source: 'manual' } })
     if (!r.error) onClose()
-    else setErr(r.error.replace(/_/g, ' '))
+    else setErr(friendly(r.error))
   }
   return (
     <Sheet label={quest ? 'Edit quest' : 'New quest'} onClose={onClose}>
@@ -234,7 +235,7 @@ function QuestEditor({ quest, onClose }: { quest: Quest | null; onClose: () => v
       </div>
       <div className="field">
         <span className="label">Trains</span>
-        <Seg label="Skill" value={skill} onChange={setSkill} options={[...SKILLS.map((k) => ({ v: k as Skill | 'none', l: k })), { v: 'none' as const, l: '—' }]} />
+        <Seg label="Skill" value={skill} onChange={setSkill} options={[...SKILLS.map((k) => ({ v: k as Skill | 'none', l: k })), { v: 'none' as const, l: 'none' }]} />
         <span className="tiny faint">{skill !== 'none' ? `${skill} · ${SKILL_HINTS[skill]}` : 'No skill points'}</span>
       </div>
       <div className="grid2">
@@ -277,7 +278,7 @@ function BossEditor({ onClose }: { onClose: () => void }) {
     <Sheet label="Boss campaign" onClose={onClose}>
       <div className="eyebrow">Boss campaign</div>
       <h2 style={{ margin: '6px 0 8px' }}>Name the thing you keep avoiding</h2>
-      <p className="muted small">Break a bigger goal into 3–5 milestones. The boss has 1000 HP and loses a fixed share per milestone. It never heals.</p>
+      <p className="muted small">Break a bigger goal into 3 to 5 milestones. The boss has 1000 HP and loses a fixed share per milestone. It never heals.</p>
       <div className="field">
         <label htmlFor="b-goal">Goal</label>
         <input id="b-goal" type="text" maxLength={120} value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="e.g. Launch my portfolio site" />

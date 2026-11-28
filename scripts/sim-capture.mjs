@@ -1,17 +1,4 @@
 #!/usr/bin/env node
-/**
- * Drives the OFFICIAL Even Hub simulator through its automation HTTP API
- * (evenhub-simulator --automation-port) and records evidence:
- *   evidence/simulator/<nn>_<step>.png  (raw RGBA framebuffer, 576×288)
- *   evidence/simulator/run.json         (steps, screen markers, failures, console errors)
- *
- * Prereqs: `npm run dev` (serves http://127.0.0.1:5173) and the simulator started with
- *   evenhub-simulator --automation-port 9898 "http://127.0.0.1:5173/?demo=reset"
- * (Linux CI: wrap with `xvfb-run -a`). Demo mode only: synthetic save, calendar and inboxes.
- *
- * In demo mode the app logs `[questling/screen] <name>` and `[questling/list] {screen, items}`
- * (synthetic data only), so this script can pick menu entries by label like a person would.
- */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -48,7 +35,7 @@ async function input(action) {
 let n = 0
 const steps = []
 async function shot(label) {
-  await sleep(1300) // let serial image transfers finish
+  await sleep(1300)
   const screen = await currentScreen()
   const buf = Buffer.from(await (await fetch(`${BASE}/api/screenshot/glasses`)).arrayBuffer())
   const file = `${String(++n).padStart(2, '0')}_${label}.png`
@@ -65,7 +52,6 @@ async function waitFor(pred, ms = 8000) {
   }
   return false
 }
-/** Select the first list item whose label matches, on the current screen (selection starts at the top after a page change). */
 async function pick(re) {
   await poll()
   const cur = screens[screens.length - 1]
@@ -91,21 +77,17 @@ if (ping !== 'pong') {
 }
 await sleep(3500)
 await waitFor((s) => s === 'companion', 10_000)
-// a heads-up that arrives while another screen is busy waits on Home behind “★ … says…”
 if ((await currentScreen()) === 'home') {
   await pick(/^★/)
   await waitFor((s) => s === 'companion')
 }
 
-// 1) the companion speaks up on its own: meeting in 15 minutes → prep me
 await shot('proactive_meeting_heads_up')
 await pick(/^Prep me/)
 await waitFor((s) => s === 'brief')
 await shot('meeting_prep')
 await home()
-// 2) the glanceable home: next meeting, next quest, who needs you, then progress
 await shot('home_at_a_glance')
-// 3) plan my day → book focus blocks with one confirmation, each verified
 await pick(/^Plan my day/)
 await waitFor((s) => s === 'plan')
 await shot('plan_my_day')
@@ -117,12 +99,10 @@ await waitFor((s) => s === 'confirm-done', 12_000)
 await shot('focus_blocks_verified')
 await pick(/^Continue/)
 await home()
-// 4) catch me up
 await pick(/^Catch me up/)
 await waitFor((s) => s === 'brief')
 await shot('catch_me_up')
 await home()
-// 5) inbox: who needs you first (!), a note from your own Telegram bot on top
 await pick(/^Inbox/)
 await waitFor((s) => s === 'inbox')
 await shot('inbox_triaged')
@@ -155,7 +135,6 @@ await pick(/^Confirm/)
 await waitFor((s) => s === 'confirm-done', 12_000)
 await pick(/^Continue/)
 await home()
-// 6) calendar: an exact write is proposed — cancel writes nothing
 await pick(/^Calendar/)
 await waitFor((s) => s === 'calendar')
 await shot('calendar_agenda')
@@ -165,36 +144,31 @@ await shot('confirm_calendar_write')
 await pick(/^Cancel/)
 await sleep(800)
 await home()
-// 7) focus on the next quest, finish it → XP and the companion's reaction (rewarded once)
 await pick(/^Next quest/)
 await waitFor((s) => s === 'quest')
 await shot('quest_detail')
 await pick(/^Focus \d+ min/)
 await waitFor((s) => s === 'focus')
 await shot('focus_session')
-await pick(/Done — complete it/)
+await pick(/Done, complete it/)
 await waitFor((s) => s === 'companion', 6000)
 await shot('quest_completed_celebration')
 await input('double_click')
 await home()
-// 8) character sheet
 await pick(/^Character/)
 await waitFor((s) => s === 'character')
 await shot('character')
 await input('click')
 await home()
-// 9) voice: without an AI key the app says so honestly (no fake transcript)
 await pick(/^Talk/)
 await waitFor((s) => s?.startsWith('voice'))
 await shot('voice_state')
 await input('double_click')
 await home()
-// 10) channel digest: the channels and groups your Telegram bot can read, one line each
 await pick(/^Channel digest/)
 await waitFor((s) => s === 'brief')
 await shot('channel_digest')
 await home()
-// 11) ask my notes: tap a suggested question, the answer names the Notion page (start with ?notes=demo)
 await pick(/^Ask my notes/)
 await waitFor((s) => s === 'notes')
 await shot('ask_my_notes')
@@ -202,7 +176,6 @@ await pick(/^Notes about/)
 await waitFor((s) => s === 'brief')
 await shot('notes_answer')
 await home()
-// 12) root double-tap → system exit dialog (QA rule: shutDownPageContainer(1))
 await input('double_click')
 await sleep(1500)
 await shot('exit_dialog_requested')

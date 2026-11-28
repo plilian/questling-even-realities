@@ -1,4 +1,3 @@
-/** Collision-resistant local IDs (no server). Format: `<prefix>_<random>` matching schema regex. */
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
 
 export function randomToken(len = 16): string {

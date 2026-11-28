@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/media/banner.png" alt="Questling — a proactive AI companion for Even Realities G2 smart glasses" width="100%">
+<img src="docs/media/banner.png" alt="Questling, a proactive AI companion for Even Realities G2 smart glasses" width="100%">
 
 <br>
 
@@ -8,7 +8,7 @@
 <a href="#"><img alt="Even Hub SDK 0.0.16" src="https://img.shields.io/badge/Even_Hub_SDK-0.0.16-3ddc84?style=flat-square"></a>
 <a href="#"><img alt="TypeScript strict" src="https://img.shields.io/badge/TypeScript-strict-3178c6?style=flat-square&logo=typescript&logoColor=white"></a>
 <a href="#"><img alt="React 19" src="https://img.shields.io/badge/React-19-61dafb?style=flat-square&logo=react&logoColor=black"></a>
-<a href="docs/TESTING.md"><img alt="167 tests passing" src="https://img.shields.io/badge/tests-167_passing-e0b964?style=flat-square"></a>
+<a href="docs/TESTING.md"><img alt="171 tests passing" src="https://img.shields.io/badge/tests-171_passing-e0b964?style=flat-square"></a>
 <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-lightgrey?style=flat-square"></a>
 
 **[Watch the demo (2:10)](https://youtu.be/RUX4nEEd9Jo)** · **[Try it in 2 minutes](#try-it-in-2-minutes)** · **[How it works](#how-it-works)** · **[Business model](#business-model)** · **[Hackathon](#built-for-heads-up-2026)**
@@ -170,20 +170,20 @@ flowchart LR
 |---|---|
 | Glasses UI with the Even Hub SDK | **Official Even Hub simulator 0.9.5**: a 25-step scripted run with 0 errors |
 | Phone UI | **33 browser end-to-end checks** |
-| Rules, engine, storage, policies, server | **167 unit and integration tests**, including every integration's API flow |
+| Rules, engine, storage, policies, server | **171 unit and integration tests**, including every integration's API flow |
 | Your accounts | Connect Google, Slack, Telegram, GitHub, Todoist, Notion and your AI provider in a few minutes ([`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md)) |
 
 Details in [`docs/TESTING.md`](docs/TESTING.md).
 
 ## Built for Heads Up 2026
 
-Built for the **Heads Up: Even Realities Hackathon** (Even Realities × TVM Ventures × Daos Hub, Nov 23–29, 2026). Main track: **04 · AI Assistants & Work** (Google Workspace, with Claude, ChatGPT and OpenRouter as options). Second track: **01 · Messaging & News** (Telegram and Slack in the same flow).
+Built for the **Heads Up: Even Realities Hackathon** (Even Realities × TVM Ventures × Daos Hub, Nov 23 to 29, 2026). Main track: **04 · AI Assistants & Work** (Google Workspace, with Claude, ChatGPT and OpenRouter as options). Second track: **01 · Messaging & News** (Telegram and Slack in the same flow).
 
 | Judging criterion | Where to look |
 |---|---|
 | **Usefulness on G2 · 30%** | Glanceable home, proactive heads-ups with *Prep me* and *Running late*, *Plan my day*, *Catch me up*, *Ask my notes*, a channel digest, focus sessions, a triaged inbox. Everything works with swipe and tap; voice is optional |
 | **Read and write · 25%** | Reads Calendar, Gmail, Slack, Telegram (including channels), GitHub, task lists and your Notion pages. Writes calendar blocks, replies, task tick-offs and GitHub mark-read, each one an exact, confirm-first proposal that is verified after it runs |
-| **Technical execution · 20%** | Real SDK containers verified in the official simulator, 167 tests, 33 browser checks, a stateless server with no database |
+| **Technical execution · 20%** | Real SDK containers verified in the official simulator, 171 tests, 33 browser checks, a stateless server with no database |
 | **UX for display and voice · 15%** | 576 × 288 layouts measured with the official font metrics; one idea per screen; tap-only and AI-written quick replies; push-to-talk that never fakes a transcript |
 | **Business potential and safety · 10%** | A subscription for the hosted service and AI, plus Teams and one-time companions ([business model](#business-model)). Local-first with no accounts, least-privilege scopes, tokens only in server memory, confirm-before-write, adult mode behind attestation |
 
@@ -198,7 +198,7 @@ Built for the **Heads Up: Even Realities Hackathon** (Even Realities × TVM Vent
 |---|---|---|
 | ![Welcome](docs/screenshots/phone_welcome.png) | ![Pick a companion](docs/screenshots/phone_pick_companion.png) | ![Home](docs/screenshots/phone_home.png) |
 | ![Quest journal](docs/screenshots/phone_quests.png) | ![Character sheet](docs/screenshots/phone_character.png) | ![Conversation](docs/screenshots/phone_companion.png) |
-| ![Five voices](docs/screenshots/phone_five_voices.png) | ![Catch me up](docs/screenshots/phone_brief.png) | ![Task lists](docs/screenshots/phone_task_lists.png) |
+| ![Five voices](docs/screenshots/phone_five_voices.png) | ![Recap my day](docs/screenshots/phone_brief.png) | ![Task lists](docs/screenshots/phone_task_lists.png) |
 | ![Settings](docs/screenshots/phone_settings.png) | ![18+ consent](docs/screenshots/phone_adult_dialog.png) | ![Celebration](docs/screenshots/phone_celebration.png) |
 
 | Glasses (official simulator) | |
@@ -208,7 +208,7 @@ Built for the **Heads Up: Even Realities Hackathon** (Even Realities × TVM Vent
 | ![Confirm reply](docs/screenshots/glasses_11_confirm_reply.png) | ![Reply verified](docs/screenshots/glasses_12_reply_sent_verified.png) |
 | ![GitHub review request](docs/screenshots/glasses_13_github_review_request.png) | ![Telegram capture](docs/screenshots/glasses_14_telegram_capture_to_quest.png) |
 | ![Calendar agenda](docs/screenshots/glasses_15_calendar_agenda.png) | ![Confirm calendar write](docs/screenshots/glasses_16_confirm_calendar_write.png) |
-| ![Quest detail](docs/screenshots/glasses_17_quest_detail.png) | ![Voice](docs/screenshots/glasses_21_voice_state.png) |
+| ![Quest detail](docs/screenshots/glasses_17_quest_detail.png) | ![Character](docs/screenshots/glasses_20_character.png) |
 | ![Ask my notes](docs/screenshots/glasses_23_ask_my_notes.png) | ![Channel digest](docs/screenshots/glasses_22_channel_digest.png) |
 
 </details>

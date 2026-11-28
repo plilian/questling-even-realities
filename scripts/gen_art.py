@@ -23,14 +23,11 @@ GEN = os.path.join(ROOT, 'assets', 'generated')
 S = 48
 EMOTIONS = ['idle', 'happy', 'annoyed', 'thinking', 'surprised', 'celebrating', 'concerned', 'sleepy']
 
-
 def hexc(h, a=255):
     h = h.lstrip('#')
     return (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16), a)
 
-
 T = (0, 0, 0, 0)
-
 
 class C:
     """Pixel canvas with simple raster primitives (pixel centres)."""
@@ -38,7 +35,7 @@ class C:
     def __init__(self, w=S, h=S):
         self.w, self.h = w, h
         self.px = [[T for _ in range(w)] for _ in range(h)]
-        self.fx = [[T for _ in range(w)] for _ in range(h)]  # effects layer (not outlined)
+        self.fx = [[T for _ in range(w)] for _ in range(h)]
 
     def set(self, x, y, c, fx=False):
         x, y = int(round(x)), int(round(y))
@@ -125,7 +122,6 @@ class C:
                 p[x, y] = c
         return img
 
-
 def _inside(x, y, pts):
     n = len(pts)
     ins = False
@@ -138,13 +134,10 @@ def _inside(x, y, pts):
         j = i
     return ins
 
-
-# ---------------------------------------------------------------- shared FX
 GOLD = hexc('D7B875')
 GOLD_HI = hexc('F4E3A1')
 WHITE = hexc('F7F3E3')
 INK = hexc('1A1410')
-
 
 def sparkle(c, x, y, col=GOLD_HI, big=False):
     c.set(x, y, col, True)
@@ -154,16 +147,13 @@ def sparkle(c, x, y, col=GOLD_HI, big=False):
         for d in ((2, 0), (-2, 0), (0, 2), (0, -2)):
             c.set(x + d[0], y + d[1], GOLD, True)
 
-
 def bang(c, x, y, col=GOLD_HI):
     c.rect(x, y, x + 1, y + 5, col, True)
     c.rect(x, y + 7, x + 1, y + 8, col, True)
 
-
 def qmark(c, x, y, col=WHITE):
     for (px, py) in [(1, 0), (2, 0), (3, 0), (0, 1), (4, 1), (4, 2), (3, 3), (2, 4), (2, 6)]:
         c.set(x + px, y + py, col, True)
-
 
 def zzz(c, x, y, col=WHITE):
     for (ox, oy, s) in [(0, 6, 3), (4, 1, 4)]:
@@ -172,7 +162,6 @@ def zzz(c, x, y, col=WHITE):
             c.set(x + ox + i, y + oy + s - 1, col, True)
             c.set(x + ox + s - 1 - i, y + oy + i, col, True)
 
-
 def sweat(c, x, y):
     blue = hexc('8EC9F2')
     c.set(x, y, blue, True)
@@ -180,11 +169,9 @@ def sweat(c, x, y):
     c.set(x, y + 3, blue, True)
     c.set(x, y + 1, hexc('DFF2FF'), True)
 
-
 def dots(c, x, y, col=WHITE):
     for i in range(3):
         c.rect(x + i * 3, y, x + i * 3 + 1, y + 1, col, True)
-
 
 def confetti(c, seed=0):
     cols = [hexc('E07A5F'), hexc('75D89A'), GOLD_HI, hexc('8FA9C9'), hexc('B39DDB')]
@@ -193,29 +180,25 @@ def confetti(c, seed=0):
         col = cols[(i + seed) % len(cols)]
         c.rect(x, y, x + 1, y, col, True) if i % 2 else c.rect(x, y, x, y + 1, col, True)
 
-
-# ---------------------------------------------------------------- face kit
 class Face:
     def __init__(self, eyes, eye_style, sclera, pupil, brow_col, brow_dy, mouth, mouth_w, skin, mouth_col=INK, lid_col=None):
-        self.eyes = eyes  # [(x,y),(x,y)] top-left of eye box
+        self.eyes = eyes
         self.style = eye_style
         self.sclera = sclera
         self.pupil = pupil
         self.brow_col = brow_col
         self.brow_dy = brow_dy
-        self.mouth = mouth  # centre
+        self.mouth = mouth
         self.mw = mouth_w
         self.skin = skin
         self.mouth_col = mouth_col
         self.lid = lid_col or skin
-
 
 def draw_eyes(c, f, kind, look=(0, 0)):
     for i, (ex, ey) in enumerate(f.eyes):
         big = f.style == 'big'
         w, h = (4, 5) if big else (3, 3)
         if kind in ('happy', 'celebrating'):
-            # ^ ^ closed happy eyes
             c.set(ex, ey + 2, f.pupil)
             c.set(ex + 1, ey + 1, f.pupil)
             c.set(ex + w - 2, ey + 1, f.pupil)
@@ -242,7 +225,6 @@ def draw_eyes(c, f, kind, look=(0, 0)):
         if kind == 'concerned':
             c.rect(ex, ey, ex + w - 1, ey, f.lid)
 
-
 def draw_brows(c, f, kind, thick=1, wide=0):
     for i, (ex, ey) in enumerate(f.eyes):
         big = f.style == 'big'
@@ -266,7 +248,6 @@ def draw_brows(c, f, kind, thick=1, wide=0):
                 dy = 0
             for th in range(thick):
                 c.set(x, by + dy + th, f.brow_col)
-
 
 def draw_mouth(c, f, kind):
     mx, my, w = f.mouth[0], f.mouth[1], f.mw
@@ -293,9 +274,8 @@ def draw_mouth(c, f, kind):
         c.set(mx + w // 2, my + 1, m)
     elif kind == 'sleepy':
         c.rect(mx - 1, my, mx, my, m)
-    else:  # idle
+    else:
         c.rect(mx - w // 2 + 1, my, mx + w // 2 - 1, my, m)
-
 
 def expression_fx(c, kind, head_top=(34, 6)):
     hx, hy = head_top
@@ -314,46 +294,36 @@ def expression_fx(c, kind, head_top=(34, 6)):
     elif kind == 'happy':
         sparkle(c, hx + 7, hy + 2)
 
-
-# ---------------------------------------------------------------- characters
 def grumpy(kind, frame=None):
     c = C()
     skin, skin_d = hexc('E9B48A'), hexc('C98B64')
     beard, beard_d, beard_h = hexc('B5652F'), hexc('8A4721'), hexc('D88A4C')
     helm, helm_d, helm_h = hexc('8C939C'), hexc('5E646C'), hexc('BFC6CC')
     tunic, tunic_d = hexc('4F6B4A'), hexc('384D35')
-    # shoulders / tunic
     c.ellipse(24, 49, 20, 11, tunic)
     c.recolor(tunic, tunic_d, lambda x, y: x > 30)
-    # head
     c.ellipse(24, 23, 13, 12, skin)
     c.recolor(skin, skin_d, lambda x, y: x >= 33)
-    # ears
     c.ellipse(10.5, 24, 2.5, 3.5, skin)
     c.ellipse(37.5, 24, 2.5, 3.5, skin_d)
-    # beard: big triangle-ish mass
     c.poly([(9, 25), (39, 25), (37, 36), (30, 45), (24, 47), (18, 45), (11, 36)], beard)
     c.recolor(beard, beard_d, lambda x, y: (x + y) % 5 == 0 and y > 30)
     c.recolor(beard, beard_h, lambda x, y: (x * 3 + y) % 11 == 0 and y < 40)
-    # moustache
     c.poly([(15, 30), (24, 28), (33, 30), (34, 33), (24, 31), (14, 33)], beard_d)
-    # nose (bulbous)
     c.ellipse(24, 26.5, 3, 2.6, hexc('E79A7A'))
     c.set(23, 26, hexc('F3C0A3'))
-    # helmet
     c.ellipse(24, 16, 14, 9, helm, clip=lambda x, y: y <= 16)
     c.rect(9, 16, 39, 18, helm_d)
     c.recolor(helm, helm_h, lambda x, y: x < 20 and y < 12)
     for x in range(11, 38, 4):
         c.set(x, 17, helm_h)
-    # little horns
     c.poly([(9, 14), (4, 6), (6, 5), (12, 12)], WHITE)
     c.poly([(39, 14), (44, 6), (42, 5), (36, 12)], hexc('DCD3BE'))
     f = Face(eyes=[(16, 21), (29, 21)], eye_style='dot', sclera=WHITE, pupil=INK, brow_col=beard_d, brow_dy=0,
              mouth=(24, 35), mouth_w=6, skin=skin, mouth_col=hexc('4A1E10'))
     look = (0, 0)
     ek = kind
-    if frame is not None:  # eye roll sequence
+    if frame is not None:
         look = [(-1, -1), (0, -1), (1, -1)][frame % 3]
         ek = 'idle'
     draw_eyes(c, f, ek, look)
@@ -361,7 +331,6 @@ def grumpy(kind, frame=None):
     draw_mouth(c, f, 'annoyed' if frame is not None else kind)
     c.outline(hexc('24150E'))
     if frame is not None:
-        # exasperated sigh puff drifting away during the eye roll
         px, py = 38 + frame * 3, 33 - frame * 3
         c.ellipse(px, py, 2 + frame * 0.6, 1.6 + frame * 0.4, hexc('DDE6EA'), True)
         c.set(px - 3, py + 1, hexc('DDE6EA'), True)
@@ -369,35 +338,28 @@ def grumpy(kind, frame=None):
         expression_fx(c, kind, (34, 4))
     return c
 
-
 def commander(kind, frame=None):
     c = C()
     skin, skin_d = hexc('D9A27E'), hexc('B07C5C')
     steel, steel_d, steel_h = hexc('8FA9C9'), hexc('5C7593'), hexc('CFE0F2')
     plume, plume_d = hexc('C8453A'), hexc('8E2C25')
     gold = GOLD
-    # pauldrons + chest
     c.ellipse(24, 50, 21, 12, steel)
     c.ellipse(7, 40, 7, 5, steel)
     c.ellipse(41, 40, 7, 5, steel)
     c.ellipse(6, 38, 4, 2, steel_h)
     c.recolor(steel, steel_d, lambda x, y: x > 32)
     c.rect(22, 40, 26, 47, gold)
-    # neck
     c.rect(20, 33, 28, 38, skin_d)
-    # face
     c.ellipse(24, 25, 9.5, 10, skin)
     c.recolor(skin, skin_d, lambda x, y: x >= 31)
-    # helmet shell with open face
     c.ellipse(24, 20, 13, 12, steel, clip=lambda x, y: y < 20 or x < 15 or x > 33)
     c.recolor(steel, steel_d, lambda x, y: x > 31 and y > 10)
     c.recolor(steel, steel_h, lambda x, y: x < 18 and y < 15)
-    c.rect(14, 17, 34, 18, gold)  # brow band
-    c.rect(23, 18, 25, 26, steel_d)  # nasal guard
-    # cheek guards
+    c.rect(14, 17, 34, 18, gold)
+    c.rect(23, 18, 25, 26, steel_d)
     c.poly([(12, 22), (16, 22), (16, 33), (13, 30)], steel)
     c.poly([(36, 22), (32, 22), (32, 33), (35, 30)], steel_d)
-    # plume
     c.poly([(22, 9), (26, 9), (30, 2), (35, 1), (31, 6), (27, 10)], plume)
     c.poly([(22, 9), (24, 4), (29, 1), (26, 7)], plume_d)
     f = Face(eyes=[(18, 21), (27, 21)], eye_style='dot', sclera=WHITE, pupil=hexc('1F2A3A'), brow_col=hexc('3B2A20'), brow_dy=0,
@@ -406,7 +368,6 @@ def commander(kind, frame=None):
     draw_brows(c, f, kind, thick=1)
     draw_mouth(c, f, kind)
     if kind == 'celebrating' or frame is not None:
-        # salute: hand at the brow
         hand_y = 14 if (frame is None or frame >= 1) else 22
         c.ellipse(36, hand_y + 2, 3.5, 3, skin)
         c.rect(32, hand_y + 1, 38, hand_y + 2, skin)
@@ -416,7 +377,6 @@ def commander(kind, frame=None):
     expression_fx(c, kind, (34, 4))
     return c
 
-
 def optimist(kind, frame=None):
     c = C()
     body, body_d, body_h = hexc('8ED16F'), hexc('5FA24A'), hexc('BDEB9F')
@@ -425,23 +385,18 @@ def optimist(kind, frame=None):
     dy = 0
     if frame is not None:
         dy = [0, -3, 0][frame % 3]
-    # leaf ears
     c.poly([(12, 22 + dy), (1, 6 + dy), (4, 5 + dy), (17, 16 + dy)], leaf)
     c.line(4, 7 + dy, 14, 18 + dy, leaf_d)
     c.poly([(36, 22 + dy), (47, 6 + dy), (44, 5 + dy), (31, 16 + dy)], leaf)
     c.line(44, 7 + dy, 34, 18 + dy, leaf_d)
-    # round body
     c.ellipse(24, 29 + dy, 16, 15, body)
     c.recolor(body, body_d, lambda x, y: (x - 24) ** 2 + (y - 22 - dy) ** 2 > 230 and y > 28 + dy)
     c.ellipse(19, 21 + dy, 4, 2.5, body_h)
-    # little feet
     c.ellipse(16, 45 + dy, 4, 2.5, body_d)
     c.ellipse(32, 45 + dy, 4, 2.5, body_d)
-    # sprout
     c.line(24, 14 + dy, 24, 9 + dy, leaf_d)
     c.ellipse(21, 8 + dy, 3, 1.6, leaf)
     c.ellipse(27.5, 7 + dy, 3, 1.6, leaf)
-    # belly flower
     c.ellipse(24, 38 + dy, 2, 2, GOLD_HI)
     f = Face(eyes=[(16, 24 + dy), (28, 24 + dy)], eye_style='big', sclera=WHITE, pupil=hexc('20331F'), brow_col=leaf_d, brow_dy=0,
              mouth=(24, 33 + dy), mouth_w=6, skin=body, mouth_col=hexc('2A3A20'))
@@ -455,7 +410,6 @@ def optimist(kind, frame=None):
     expression_fx(c, kind, (34, 6))
     return c
 
-
 def sage(kind, frame=None):
     c = C()
     robe, robe_d, robe_h = hexc('6A54A8'), hexc('47377A'), hexc('8E7BCB')
@@ -463,36 +417,29 @@ def sage(kind, frame=None):
     beard, beard_d = hexc('ECE8DF'), hexc('BDB6A8')
     staff, staff_d = hexc('8A5A33'), hexc('5E3B20')
     orb = hexc('9EE7FF')
-    # staff (behind)
     c.rect(40, 8, 41, 47, staff)
     c.rect(41, 8, 41, 47, staff_d)
     c.ellipse(40.5, 6, 3.5, 3.5, orb)
     c.set(39, 5, WHITE)
-    # robe shoulders
     c.poly([(6, 47), (12, 33), (36, 33), (42, 47)], robe)
     c.recolor(robe, robe_d, lambda x, y: x > 30)
-    # hand on staff
     c.ellipse(40.5, 30, 2.5, 2.5, skin)
-    # face
     c.ellipse(24, 24, 9, 9, skin)
     c.recolor(skin, skin_d, lambda x, y: x >= 30 and y < 34)
-    # long beard
     c.poly([(15, 25), (33, 25), (31, 37), (27, 46), (24, 47), (21, 46), (17, 37)], beard)
     c.recolor(beard, beard_d, lambda x, y: x % 3 == 0 and y > 31)
     c.poly([(18, 28), (24, 26), (30, 28), (29, 30), (24, 29), (19, 30)], beard_d)
-    # hat: brim + tall bent cone
     c.ellipse(24, 16, 16, 3, robe_d)
     c.poly([(12, 16), (36, 16), (30, 6), (26, 0), (21, 2), (19, 7)], robe)
     c.recolor(robe, robe_h, lambda x, y: x < 21 and y < 15)
     c.rect(14, 14, 34, 15, GOLD)
-    # stars on hat
     for (sx, sy) in [(24, 8), (28, 12)]:
         c.set(sx, sy, GOLD_HI)
         c.set(sx - 1, sy, GOLD)
         c.set(sx + 1, sy, GOLD)
     f = Face(eyes=[(18, 20), (27, 20)], eye_style='dot', sclera=WHITE, pupil=hexc('2B2340'), brow_col=beard_d, brow_dy=0,
              mouth=(24, 31), mouth_w=4, skin=skin, mouth_col=hexc('6B5B4B'))
-    ek = 'sleepy' if kind == 'idle' else kind  # calm half-closed default
+    ek = 'sleepy' if kind == 'idle' else kind
     if kind == 'idle':
         for (ex, ey) in f.eyes:
             c.rect(ex, ey + 1, ex + 2, ey + 1, f.pupil)
@@ -513,7 +460,6 @@ def sage(kind, frame=None):
     expression_fx(c, kind if kind != 'thinking' else 'thinking', (6, 6) if kind != 'thinking' else (6, 4))
     return c
 
-
 def savage(kind, frame=None):
     c = C()
     skin, skin_d, skin_h = hexc('8DB255'), hexc('5F7D35'), hexc('B4D27C')
@@ -522,30 +468,24 @@ def savage(kind, frame=None):
     shake = 0
     if frame is not None:
         shake = [-1, 1, 0][frame % 3]
-    # body / leather vest
     c.ellipse(24 + shake, 49, 18, 11, leather)
     c.rect(22 + shake, 40, 26 + shake, 47, hood_d)
-    # long horizontal ears
     c.poly([(13 + shake, 22), (0 + shake, 14), (1 + shake, 18), (12 + shake, 28)], skin)
     c.poly([(35 + shake, 22), (48 + shake, 14), (47 + shake, 18), (36 + shake, 28)], skin_d)
     c.line(3 + shake, 17, 11 + shake, 23, skin_d)
-    # head (wide jaw)
     c.ellipse(24 + shake, 25, 12, 11, skin)
     c.recolor(skin, skin_d, lambda x, y: x >= 32 + shake)
     c.recolor(skin, skin_h, lambda x, y: x < 18 + shake and y < 22)
-    # hood
     c.ellipse(24 + shake, 16, 13, 9, hood, clip=lambda x, y: y < 18)
     c.poly([(11 + shake, 17), (37 + shake, 17), (35 + shake, 14), (13 + shake, 14)], hood)
-    c.poly([(30 + shake, 9), (40 + shake, 3), (38 + shake, 10)], hood_d)  # hood tail
+    c.poly([(30 + shake, 9), (40 + shake, 3), (38 + shake, 10)], hood_d)
     c.recolor(hood, hood_d, lambda x, y: x > 31 + shake)
-    # pointy nose
     c.poly([(23 + shake, 24), (27 + shake, 27), (23 + shake, 28)], skin_d)
     eye_sclera = hexc('F3E36B')
     f = Face(eyes=[(16 + shake, 20), (28 + shake, 20)], eye_style='dot', sclera=eye_sclera, pupil=INK, brow_col=hexc('2E3A18'), brow_dy=0,
              mouth=(24 + shake, 32), mouth_w=10, skin=skin, mouth_col=hexc('3A1A14'))
     draw_eyes(c, f, kind)
     draw_brows(c, f, 'annoyed' if kind in ('idle', 'happy') else kind, thick=1, wide=1)
-    # signature grin with teeth
     mx, my = 24 + shake, 32
     if kind in ('idle', 'happy', 'celebrating') or frame is not None:
         c.rect(mx - 6, my - 1, mx + 6, my + 1, hexc('3A1A14'))
@@ -565,7 +505,6 @@ def savage(kind, frame=None):
     c.outline(hexc('1B210E'))
     if frame is not None:
         for i, (hx, hy) in enumerate([(3, 4), (37, 2), (40, 34)][: frame % 3 + 1]):
-            # "HA" marks
             c.rect(hx, hy, hx, hy + 4, GOLD_HI, True)
             c.rect(hx + 2, hy, hx + 2, hy + 4, GOLD_HI, True)
             c.rect(hx, hy + 2, hx + 2, hy + 2, GOLD_HI, True)
@@ -577,12 +516,9 @@ def savage(kind, frame=None):
         expression_fx(c, kind, (34, 4))
     return c
 
-
 COMPANIONS = {'grumpy': grumpy, 'commander': commander, 'optimist': optimist, 'sage': sage, 'savage': savage}
 OUTLINES = {'grumpy': (0x24, 0x15, 0x0E), 'commander': (0x14, 0x1B, 0x26), 'optimist': (0x18, 0x30, 0x18), 'sage': (0x1C, 0x15, 0x30), 'savage': (0x1B, 0x21, 0x0E)}
 
-
-# ---------------------------------------------------------------- player avatars
 def avatar(kind):
     c = C()
     skin, skin_d = hexc('E2B08C'), hexc('BD8A68')
@@ -591,14 +527,14 @@ def avatar(kind):
         hoodc, hoodc_d = hexc('8B5E34'), hexc('5E3E20')
         c.ellipse(24, 50, 19, 12, tunic)
         c.recolor(tunic, tunic_d, lambda x, y: x > 30)
-        c.line(12, 38, 34, 47, hoodc_d)  # satchel strap
+        c.line(12, 38, 34, 47, hoodc_d)
         c.line(13, 38, 35, 47, hoodc_d)
         c.ellipse(24, 24, 9, 10, skin)
         c.recolor(skin, skin_d, lambda x, y: x > 30)
         c.ellipse(24, 20, 13, 13, hoodc, clip=lambda x, y: y < 18 or x < 15 or x > 33)
         c.poly([(11, 22), (15, 18), (15, 36), (11, 34)], hoodc)
         c.poly([(37, 22), (33, 18), (33, 36), (37, 34)], hoodc_d)
-        c.rect(17, 14, 31, 16, hexc('5A3A1E'))  # hair fringe
+        c.rect(17, 14, 31, 16, hexc('5A3A1E'))
         f = Face([(18, 22), (27, 22)], 'dot', WHITE, INK, hexc('5A3A1E'), 0, (24, 30), 6, skin)
     elif kind == 'knight':
         steel, steel_d, steel_h = hexc('B8C2CC'), hexc('7D8994'), hexc('E6EDF2')
@@ -607,29 +543,27 @@ def avatar(kind):
         c.ellipse(24, 22, 12, 13, steel)
         c.recolor(steel, steel_d, lambda x, y: x > 31)
         c.recolor(steel, steel_h, lambda x, y: x < 18 and y < 18)
-        c.rect(14, 20, 34, 22, INK)  # visor slit
+        c.rect(14, 20, 34, 22, INK)
         c.rect(23, 23, 25, 32, steel_d)
         for y in range(25, 33, 2):
             c.rect(17, y, 21, y, steel_d)
             c.rect(27, y, 31, y, steel_d)
         c.poly([(22, 10), (26, 10), (27, 3), (24, 1), (21, 3)], hexc('3F6FB5'))
-        # shield
         c.poly([(33, 34), (45, 34), (45, 41), (39, 47), (33, 41)], hexc('3F6FB5'))
         c.rect(38, 35, 39, 45, GOLD)
         c.rect(34, 38, 44, 39, GOLD)
         c.outline(hexc('1A2028'))
         return c
-    else:  # mage
+    else:
         robe, robe_d = hexc('3F6FB5'), hexc('2A4C80')
         c.ellipse(24, 50, 19, 12, robe)
         c.recolor(robe, robe_d, lambda x, y: x > 30)
         c.ellipse(24, 26, 9, 10, skin)
         c.recolor(skin, skin_d, lambda x, y: x > 30)
-        c.rect(15, 18, 33, 21, hexc('C9C3B6'))  # silver hair
+        c.rect(15, 18, 33, 21, hexc('C9C3B6'))
         c.ellipse(24, 18, 15, 3, robe_d)
         c.poly([(11, 18), (37, 18), (28, 4), (34, 1), (24, 2), (18, 8)], robe)
         c.rect(14, 16, 34, 17, GOLD)
-        # glowing hand
         c.ellipse(8, 38, 3, 3, skin)
         for a in range(0, 360, 60):
             c.set(8 + math.cos(math.radians(a)) * 5, 34 + math.sin(math.radians(a)) * 4, hexc('9EE7FF'), True)
@@ -640,50 +574,48 @@ def avatar(kind):
     c.outline(hexc('1A1410'))
     return c
 
-
-# ---------------------------------------------------------------- 16x16 icons
 def icon(name):
     c = C(16, 16)
     g, w, d = hexc('D7B875'), hexc('E5DFC7'), hexc('75D89A')
-    if name == 'skill_str':  # dumbbell
+    if name == 'skill_str':
         c.rect(2, 5, 4, 10, w); c.rect(11, 5, 13, 10, w); c.rect(5, 7, 10, 8, g); c.rect(0, 6, 1, 9, w); c.rect(14, 6, 15, 9, w)
-    elif name == 'skill_int':  # open book
+    elif name == 'skill_int':
         c.poly([(1, 3), (7, 4), (7, 13), (1, 12)], w); c.poly([(15, 3), (9, 4), (9, 13), (15, 12)], w); c.rect(7, 4, 8, 13, g)
         for y in (6, 8, 10):
             c.line(2, y, 5, y + 1, hexc('8A8370')); c.line(10, y + 1, 13, y, hexc('8A8370'))
-    elif name == 'skill_dis':  # check shield
+    elif name == 'skill_dis':
         c.poly([(2, 2), (14, 2), (14, 8), (8, 15), (2, 8)], hexc('8FA9C9')); c.line(4, 8, 7, 11, w); c.line(7, 11, 12, 5, w); c.line(5, 8, 7, 10, w)
-    elif name == 'skill_soc':  # speech bubbles
+    elif name == 'skill_soc':
         c.ellipse(6, 6, 5.5, 4, w); c.poly([(3, 9), (5, 9), (2, 13)], w); c.ellipse(11, 10, 4.5, 3.5, d)
-    elif name == 'cat_daily':  # sun
+    elif name == 'cat_daily':
         c.ellipse(8, 8, 3.5, 3.5, g)
         for a in range(0, 360, 45):
             c.set(8 + math.cos(math.radians(a)) * 6, 8 + math.sin(math.radians(a)) * 6, g)
-    elif name == 'cat_personal':  # heart
+    elif name == 'cat_personal':
         c.ellipse(5.5, 6, 3.5, 3.2, hexc('E07A5F')); c.ellipse(10.5, 6, 3.5, 3.2, hexc('E07A5F')); c.poly([(2, 7), (14, 7), (8, 14)], hexc('E07A5F'))
-    elif name == 'cat_work':  # briefcase
+    elif name == 'cat_work':
         c.rect(1, 5, 14, 13, hexc('8B5E34')); c.rect(5, 2, 10, 4, hexc('5E3E20')); c.rect(6, 3, 9, 4, T); c.rect(1, 8, 14, 8, hexc('5E3E20')); c.rect(7, 7, 8, 9, g)
-    elif name == 'cat_boss':  # horned skull
+    elif name == 'cat_boss':
         c.ellipse(8, 8, 5, 5, w); c.rect(5, 12, 10, 14, w); c.rect(5, 7, 6, 8, INK); c.rect(9, 7, 10, 8, INK); c.poly([(2, 6), (0, 1), (4, 4)], g); c.poly([(13, 6), (15, 1), (11, 4)], g)
     elif name == 'nav_home':
         c.poly([(1, 8), (8, 1), (15, 8)], g); c.rect(3, 8, 12, 14, w); c.rect(7, 10, 8, 14, hexc('8B5E34'))
-    elif name == 'nav_quests':  # scroll
+    elif name == 'nav_quests':
         c.rect(3, 2, 12, 13, w); c.ellipse(3, 2.5, 2, 1.5, g); c.ellipse(12, 13.5, 2, 1.5, g)
         for y in (5, 7, 9, 11):
             c.rect(5, y, 10, y, hexc('8A8370'))
-    elif name == 'nav_companion':  # sparkle face
+    elif name == 'nav_companion':
         c.ellipse(8, 9, 6, 6, d); c.rect(5, 8, 6, 9, INK); c.rect(10, 8, 11, 9, INK); c.rect(6, 12, 10, 12, INK); c.poly([(2, 4), (4, 0), (6, 4)], d); c.poly([(10, 4), (12, 0), (14, 4)], d)
-    elif name == 'nav_character':  # helmet
+    elif name == 'nav_character':
         c.ellipse(8, 8, 6, 6.5, hexc('B8C2CC')); c.rect(3, 7, 13, 8, INK); c.rect(7, 9, 8, 13, hexc('7D8994')); c.rect(7, 0, 8, 2, hexc('E07A5F'))
-    elif name == 'nav_settings':  # gear
+    elif name == 'nav_settings':
         c.ellipse(8, 8, 5, 5, w)
         for a in range(0, 360, 45):
             x, y = 8 + math.cos(math.radians(a)) * 6, 8 + math.sin(math.radians(a)) * 6
             c.rect(x - 1, y - 1, x, y, w)
         c.ellipse(8, 8, 2, 2, T)
-    elif name == 'xp':  # orb
+    elif name == 'xp':
         c.ellipse(8, 8, 6, 6, d); c.ellipse(6, 6, 2, 2, hexc('C9F5D8')); c.rect(6, 7, 10, 9, T); c.rect(7, 7, 7, 9, hexc('1E4A2E')); c.rect(9, 7, 9, 9, hexc('1E4A2E'))
-    elif name == 'level':  # star
+    elif name == 'level':
         c.poly([(8, 0), (10, 5), (15, 6), (11, 10), (12, 15), (8, 12), (4, 15), (5, 10), (1, 6), (6, 5)], g)
     elif name == 'mic':
         c.rect(6, 1, 9, 9, w); c.ellipse(7.5, 1.5, 2, 1.5, w); c.ellipse(7.5, 9, 2, 1.5, w); c.line(3, 7, 4, 11, g); c.line(12, 7, 11, 11, g); c.rect(5, 11, 10, 12, g); c.rect(7, 13, 8, 15, g)
@@ -700,7 +632,6 @@ def icon(name):
     if name not in ('nav_settings',):
         c.outline(hexc('101410'))
     return c
-
 
 def item_icon(name):
     c = C(16, 16)
@@ -721,7 +652,7 @@ def item_icon(name):
         c.poly([(1, 13), (1, 5), (5, 9), (8, 3), (11, 9), (15, 5), (15, 13)], gold); c.set(8, 10, hexc('E07A5F'))
     elif name == 'item_adventurers_badge':
         c.ellipse(8, 7, 5.5, 5.5, gold); c.poly([(5, 11), (3, 15), (6, 14), (8, 12)], hexc('E07A5F')); c.poly([(11, 11), (13, 15), (10, 14), (8, 12)], hexc('E07A5F')); c.ellipse(8, 7, 2.5, 2.5, hexc('F4E3A1'))
-    else:  # achievements: medal with glyph variations
+    else:
         idx = abs(hash(name)) % 4
         cols = [hexc('75D89A'), hexc('8FA9C9'), hexc('B39DDB'), hexc('E07A5F')]
         c.poly([(3, 0), (7, 0), (9, 6), (6, 7)], cols[idx])
@@ -731,8 +662,6 @@ def item_icon(name):
     c.outline(hexc('101410'))
     return c
 
-
-# ---------------------------------------------------------------- brand
 FONT5 = {
     'Q': ['01110', '10001', '10001', '10001', '10101', '10010', '01101'],
     'U': ['10001', '10001', '10001', '10001', '10001', '10001', '01110'],
@@ -744,7 +673,6 @@ FONT5 = {
     'N': ['10001', '11001', '10101', '10011', '10001', '10001', '10001'],
     'G': ['01110', '10001', '10000', '10111', '10001', '10001', '01110'],
 }
-
 
 def wordmark(text, scale=1):
     w = sum(len(FONT5[ch][0]) + 1 for ch in text) + 2
@@ -760,7 +688,6 @@ def wordmark(text, scale=1):
         x += len(g[0]) + 1
     c.outline(hexc('3A2A10'))
     return c
-
 
 def evenhub_icon():
     """24x24 monochrome icon built from 2x2 blocks in #F4F4F4 (Even Hub CLI icon rule)."""
@@ -788,8 +715,6 @@ def evenhub_icon():
                         p[x * 2 + dx, y * 2 + dy] = (0xF4, 0xF4, 0xF4, 255)
     return img
 
-
-# ---------------------------------------------------------------- glasses conversion
 def glasses_variant(img, outline_rgb, scale=3):
     """Green-display friendly greyscale: transparent → black (off), outline → brightest, fills → mid tones."""
     w, h = img.size
@@ -805,17 +730,15 @@ def glasses_variant(img, outline_rgb, scale=3):
                 v = 255
             else:
                 lum = 0.299 * r + 0.587 * g + 0.114 * b
-                v = int(28 + (lum / 255.0) ** 1.15 * 165)  # 28..193 → fills read as shading under bright line-art
+                v = int(28 + (lum / 255.0) ** 1.15 * 165)
             dst[x, y] = v
     return out.resize((w * scale, h * scale), Image.NEAREST)
-
 
 def save(img, *parts):
     path = os.path.join(*parts)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     img.save(path, optimize=True)
     return path
-
 
 def main():
     manifest = {'generator': 'scripts/gen_art.py', 'license': 'Original artwork, MIT (same as repository)', 'attribution': 'Created programmatically for Questling; no third-party sprites.', 'assets': []}
@@ -861,7 +784,6 @@ def main():
     app_icon.alpha_composite(optimist('happy').image(), (0, 0))
     save(app_icon.resize((192, 192), Image.NEAREST), PUB, 'brand', 'app-icon-192.png')
 
-    # contact sheet (4x scale) for visual review
     sc = 3
     cols = max(len(r) for r in sheet_rows)
     sheet = Image.new('RGBA', (cols * S * sc + 20, len(sheet_rows) * S * sc + 20 + 60), hexc('19251D'))
@@ -881,12 +803,9 @@ def main():
         json.dump(manifest, fh, indent=1)
     print('assets written')
 
-
 if __name__ == '__main__':
     main()
 
-
-# ---------------------------------------------------------------- v2 art direction: scenes, frames, seals
 def scene(tod):
     """128x56 pixel landscape: dawn / day / dusk / night. Original."""
     W, H = 128, 56
@@ -904,11 +823,9 @@ def scene(tod):
         j = min(len(bands) - 1, i + 1)
         frac = t * len(bands) - i
         for x in range(W):
-            # ordered dither between adjacent bands
             bayer = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]][y % 4][x % 4] / 16
             col = bands[j] if frac > bayer else bands[i]
             c.set(x, y, hexc(col))
-    # sun / moon
     if tod == 'night':
         c.ellipse(100, 11, 5, 5, hexc(pal['sun']))
         c.ellipse(102, 9.5, 4.2, 4.2, hexc(bands[1]))
@@ -924,7 +841,6 @@ def scene(tod):
             c.ellipse(cx + 3, cy - 1.5, w * 0.55, 2.4, hexc('FFFFFF'))
     else:
         c.ellipse(96 if tod == 'dusk' else 30, 34, 9, 9, hexc(pal['sun']))
-    # far mountains
     import math as _m
     for x in range(W):
         h = 30 + 6 * _m.sin(x * 0.08) + 4 * _m.sin(x * 0.21 + 1.3) + (3 if (x // 9) % 3 == 0 else 0)
@@ -934,7 +850,6 @@ def scene(tod):
         h = 38 + 4 * _m.sin(x * 0.13 + 2) + 3 * _m.sin(x * 0.05)
         for y in range(int(h), H):
             c.set(x, y, hexc(pal['mid']))
-    # pine silhouettes
     for tx in [56, 63, 70, 78, 88, 96, 104, 115, 122]:
         base = 44 + (tx * 7) % 4
         hgt = 9 + (tx * 3) % 6
@@ -942,23 +857,19 @@ def scene(tod):
             w = max(0, (k * 3) // 4)
             c.rect(tx - w // 2, base - hgt + k, tx + w // 2, base - hgt + k, hexc(pal['near']))
         c.rect(tx, base, tx, base + 2, hexc(pal['near']))
-    # foreground hill where the companion stands (left)
     for x in range(W):
         h = 47 - 7 * _m.exp(-((x - 22) / 26) ** 2) + 1.5 * _m.sin(x * 0.3)
         for y in range(int(h), H):
             c.set(x, y, hexc(pal['ground']))
-    # path
     for y in range(49, H):
         x0 = 40 + (y - 49) * 3
         c.rect(x0, y, x0 + 3 + (y - 49), y, hexc('3B3A2E') if tod != 'night' else hexc('1C1F22'))
-    # grass tufts + fireflies
     for x in range(2, 50, 5):
         c.set(x, 46 - (x % 3), hexc(pal['near']))
     if tod in ('dusk', 'night'):
         for (x, y) in [(48, 40), (60, 44), (84, 41), (110, 46), (12, 38), (30, 42)]:
             c.set(x, y, hexc('F4E3A1'))
     return c
-
 
 def frame9(kind):
     """24x24 9-slice frame for CSS border-image (slice 8)."""
@@ -975,7 +886,7 @@ def frame9(kind):
             c.rect(ox + 1, oy + 1, ox + 6, oy + 6, mid)
             c.rect(ox + 2, oy + 2, ox + 5, oy + 5, dark)
             c.rect(ox + 3, oy + 3, ox + 4, oy + 4, hi)
-    else:  # 'stone' subtle frame
+    else:
         edge, hi = hexc('2C4236'), hexc('3B5646')
         for i in range(24):
             for (x, y) in [(i, 0), (i, 23), (0, i), (23, i)]:
@@ -985,7 +896,6 @@ def frame9(kind):
         for (x, y) in [(0, 0), (23, 0), (0, 23), (23, 23)]:
             c.set(x, y, T)
     return c
-
 
 def seal(done):
     c = C(24, 24)
@@ -1003,7 +913,6 @@ def seal(done):
         c.set(x, y + 1, mark)
     return c
 
-
 def ornament():
     c = C(80, 7)
     g, d = hexc('D7B875'), hexc('6E5A33')
@@ -1016,7 +925,6 @@ def ornament():
     for x in (34, 46):
         c.rect(x, 2, x, 4, g)
     return c
-
 
 def main_v2():
     for tod in ['dawn', 'day', 'dusk', 'night']:
@@ -1032,7 +940,6 @@ def main_v2():
         sheet.alpha_composite(im, (10 + (i % 2) * (128 * 3 + 10), 10 + (i // 2) * (56 * 3 + 10)))
     sheet.save(os.path.join(GEN, 'scenes_sheet.png'))
     print('v2 assets written')
-
 
 if __name__ == '__main__':
     main_v2()

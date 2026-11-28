@@ -2,7 +2,6 @@ import type { Device, GlassesInput, Lifecycle, RenderStats } from '../../src/dev
 import type { PageSpec } from '../../src/glasses/page'
 import { MemoryKV } from '../../src/storage/kv'
 
-/** In-memory Device double for controller tests (records every rendered page and mic state). */
 export class FakeDevice implements Device {
   readonly kind = 'even' as const
   readonly label = 'fake'

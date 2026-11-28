@@ -1,13 +1,4 @@
 #!/usr/bin/env node
-/**
- * Repository policy checks (security and privacy invariants), run by `npm run lint`:
- *  1. No secrets in client code: client must never reference any provider API key / OAuth client secret / VITE_*SECRET/KEY.
- *  2. Provider tokens never written to storage: no localStorage/setLocalStorage of tokens or session handles.
- *  3. No dangerouslySetInnerHTML / eval in the client.
- *  4. No AI/tool path can enable adult mode: enableAdultMode is only called from the consent dialog.
- *  5. Built bundle (if present) contains no secret-looking values from .env.
- *  6. No key or token in any file of the repository (tracked and new files, .env excluded).
- */
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { execSync } from 'node:child_process'
@@ -57,7 +48,6 @@ if (existsSync('dist')) {
     for (const [re, what] of KEY_PATTERNS) if (re.test(s)) errors.push(`${f}: ${what}`)
   }
 }
-// 6. keys and tokens anywhere in the repository (tracked + untracked-but-not-ignored files)
 let repoFiles = []
 try {
   repoFiles = execSync('git ls-files --cached --others --exclude-standard', { encoding: 'utf8' }).split('\n').filter(Boolean)

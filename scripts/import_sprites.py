@@ -21,8 +21,7 @@ PUB = os.path.join(ROOT, 'public', 'assets')
 GEN = os.path.join(ROOT, 'assets', 'generated')
 IDS = ['grumpy', 'commander', 'optimist', 'sage', 'savage']
 EMOS = ['idle', 'happy', 'annoyed', 'thinking', 'surprised', 'celebrating', 'concerned', 'sleepy']
-G = int(os.environ.get('SPRITE_GRID', '0'))  # 0 = keep full resolution (default)
-
+G = int(os.environ.get('SPRITE_GRID', '0'))
 
 def runs(arr, minlen=20):
     out, s = [], None
@@ -37,7 +36,6 @@ def runs(arr, minlen=20):
         out.append((s, len(arr) - 1))
     return out
 
-
 def clean(im):
     im = im.convert('RGBA')
     px = im.load()
@@ -47,7 +45,6 @@ def clean(im):
             px[x, y] = (r, g, b, 255) if a >= 110 else (0, 0, 0, 0)
     return im
 
-
 def cells(sheet):
     px = sheet.load()
     W, H = sheet.size
@@ -56,7 +53,6 @@ def cells(sheet):
     cr, rr = runs(cols), runs(rows)
     if len(cr) != 5 or len(rr) != 8:
         sys.exit(f'unexpected grid {len(cr)}x{len(rr)}')
-    # common square box per cell, bottom-aligned (feet on the ground), centred horizontally
     side = max(max(b - a for a, b in cr), max(b - a for a, b in rr)) + 6
     out = {}
     for ri, (y0, y1) in enumerate(rr):
@@ -66,7 +62,6 @@ def cells(sheet):
             canvas.alpha_composite(crop, ((side - crop.width) // 2, side - crop.height - 2))
             out[(IDS[ci], EMOS[ri])] = canvas
     return out, side
-
 
 def regrid(im, g):
     """Majority colour per block with the best sub-pixel phase → true g×g pixel art."""
@@ -97,7 +92,6 @@ def regrid(im, g):
             best = (score, out)
     return best[1]
 
-
 def glasses(img):
     """Green display: transparent → off, dark outline → brightest, fills → mid tones.
     Uses a head-and-shoulders crop so expressions stay legible at 144×144 on the G2."""
@@ -106,7 +100,7 @@ def glasses(img):
         W, H = img.size
         colc = [sum(1 for y in range(H) if a[x, y] >= 128) for x in range(W)]
         rowc = [sum(1 for x in range(W) if a[x, y] >= 128) for y in range(H)]
-        xs = [x for x, c in enumerate(colc) if c > 14]  # body only: ignore thin detached marks
+        xs = [x for x, c in enumerate(colc) if c > 14]
         ys = [y for y, c in enumerate(rowc) if c > 14]
         bx0, bx1, by0, by1 = xs[0], xs[-1], ys[0], ys[-1]
         box = int(max(bx1 - bx0, (by1 - by0) * 0.9) * 0.8)
@@ -127,21 +121,18 @@ def glasses(img):
             d[x, y] = 255 if lum < 42 else int(14 + (lum / 255.0) ** 1.35 * 125)
     return out.resize((144, 144), Image.NEAREST)
 
-
 def shift(img, dx, dy):
     out = Image.new('RGBA', img.size, (0, 0, 0, 0))
     out.alpha_composite(img, (dx, dy))
     return out
 
-
-REACT = {  # signature reaction from consistent state frames (+ small motion)
-    'grumpy': [('annoyed', 0, 0), ('thinking', 0, 0), ('annoyed', 0, 0)],          # eye-roll grumble
-    'commander': [('idle', 0, 0), ('celebrating', 0, -1), ('happy', 0, 0)],        # salute
-    'optimist': [('happy', 0, 0), ('celebrating', 0, -3), ('happy', 0, 0)],        # bounce
-    'sage': [('thinking', 0, 0), ('surprised', 0, 0), ('happy', 0, 0)],            # staff glow → insight
-    'savage': [('surprised', -1, 0), ('celebrating', 1, 0), ('happy', 0, 0)],      # chaotic laugh
+REACT = {
+    'grumpy': [('annoyed', 0, 0), ('thinking', 0, 0), ('annoyed', 0, 0)],
+    'commander': [('idle', 0, 0), ('celebrating', 0, -1), ('happy', 0, 0)],
+    'optimist': [('happy', 0, 0), ('celebrating', 0, -3), ('happy', 0, 0)],
+    'sage': [('thinking', 0, 0), ('surprised', 0, 0), ('happy', 0, 0)],
+    'savage': [('surprised', -1, 0), ('celebrating', 1, 0), ('happy', 0, 0)],
 }
-
 
 def main():
     sheet = clean(Image.open(SRC))
@@ -162,13 +153,11 @@ def main():
             fr = shift(sprites[(cid, emo)], dx * k, dy * k)
             fr.quantize(colors=48, method=Image.Quantize.FASTOCTREE).save(os.path.join(PUB, 'companions', cid, f'react_{n}.png'), optimize=True)
             glasses(fr).save(os.path.join(PUB, 'glasses', 'companions', cid, f'react_{n}.png'), optimize=True)
-    # brand mascot + app icon from the sprite sheet
     hero = sprites[('optimist', 'happy')]
     hero.save(os.path.join(PUB, 'brand', 'mascot.png'), optimize=True)
     icon = Image.new('RGBA', hero.size, (25, 37, 29, 255))
     icon.alpha_composite(hero)
     icon.resize((192, 192), Image.LANCZOS).save(os.path.join(PUB, 'brand', 'app-icon-192.png'), optimize=True)
-    # review sheets
     cs_ = 144
     sheet_out = Image.new('RGBA', (5 * (cs_ + 10) + 10, 8 * (cs_ + 10) + 10), (25, 37, 29, 255))
     for ci, cid in enumerate(IDS):
@@ -182,7 +171,6 @@ def main():
             gs.paste(Image.open(os.path.join(PUB, 'glasses', 'companions', cid, f'{emo}.png')), (10 + ci * 144, 10 + ri * 144))
     gs.save(os.path.join(GEN, 'glasses_contact_sheet.png'))
     print(f'imported 40 sprites ({f"{G}x{G} grid" if G else f"full resolution {side}x{side}"})')
-
 
 if __name__ == '__main__':
     main()

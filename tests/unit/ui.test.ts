@@ -16,7 +16,6 @@ describe('quest item icons (UI concept)', () => {
     expect(pickQuestIcon('Zzzqx')).toBeNull()
   })
   it('uses the imported icon when the title matches, otherwise the category icon', () => {
-    // the icon sheet is imported in this build (src/ui/art/manifest.ts)
     expect(questIconPath({ title: 'Workout', category: 'daily' })).toBe('quest/dumbbell')
     expect(questIconPath({ title: 'Zzzqx', category: 'daily' })).toBe('icons/cat_daily')
     expect(pickQuestIcon('Workout', [])).toBeNull()

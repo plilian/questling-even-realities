@@ -7,13 +7,9 @@ export interface CompanionDef {
   archetype: string
   tagline: string
   motivation: string
-  /** mobile accent colour (never used on glasses) */
   accent: string
-  /** short signature reaction played on events */
   reaction: { name: string; frames: Emotion[] }
-  /** persona instructions for Gemini (trusted, local) */
   persona: string
-  /** how this companion prefers to resolve an overdue quest (drives action ordering) */
   overdueStyle: 'split' | 'start' | 'smaller' | 'reflect' | 'push'
   sampleGreeting: string
 }

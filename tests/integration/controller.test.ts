@@ -66,7 +66,6 @@ describe('A06 — 18+ mode off is immediate, including in-flight and displayed t
     const shown = app.finalize(last.line!, 'savage').text
     expect(containsProfanity(shown)).toBe(false)
     expect(shown).toBe('Wow, you actually asked. Do the slides.')
-    // persisted history never holds explicit text
     expect(s.save.memory.recentTurns.some((t) => containsProfanity(t.text))).toBe(false)
     expect(containsProfanity(device.allText())).toBe(false)
     app.dispose()
@@ -138,17 +137,15 @@ describe('A10 — save & restart', () => {
     const app2 = new App()
     await app2.boot(new FakeDevice(kv))
     const s = app2.getSnapshot()
-    expect(s.save.player.totalXp).toBe(90) // 70 quest XP + 20 Training “Finish a quest”, nothing doubled
+    expect(s.save.player.totalXp).toBe(90)
     expect(s.save.training.done.map((t) => t.step)).toEqual(['complete'])
     expect(s.save.rewardLedger).toHaveLength(1)
     expect(s.save.companion.id).toBe('sage')
     expect(s.save.memory.entries.map((m) => m.text)).toContain('Run a 10k in spring')
     expect(s.policy.adultEnabled).toBe(true)
     expect(s.save.preferences.onboarded).toBe(true)
-    // completing again after restart is still idempotent
     await app2.questCommand({ type: 'quest/complete', id, method: 'self_reported' })
     expect(app2.getSnapshot().save.player.totalXp).toBe(90)
-    // reset deletes save AND adult consent
     await app2.resetAll()
     expect(app2.getSnapshot().save.player.totalXp).toBe(0)
     expect(app2.getSnapshot().policy.adultEnabled).toBe(false)
@@ -169,7 +166,6 @@ describe('A11 — offline', () => {
     expect(s.proposal?.params.kind).toBe('create_quests')
     await app.confirmProposal(s.proposal!.id)
     expect(app.getSnapshot().save.quests.some((q) => q.title === 'Finish my slides')).toBe(true)
-    // voice is honestly unavailable offline (no fake transcription)
     await app.startVoice()
     expect(app.getSnapshot().voice.state).toBe('unsupported')
     app.dispose()
@@ -215,7 +211,6 @@ describe('A08 — voice push-to-talk → exact proposal → confirm; mic release
     expect(s.proposal?.status).toBe('pending')
     expect(s.proposal?.lines.join(' ')).toMatch(/Finish my presentation/)
     expect(device.last.screen).toBe('confirm-pending')
-    // double-tap on the confirm screen cancels — nothing created
     device.input({ kind: 'double' })
     await new Promise((r) => setTimeout(r, 10))
     expect(app.getSnapshot().save.quests).toHaveLength(0)
@@ -252,7 +247,6 @@ describe('Action lifecycle — stale, replay and expiry', () => {
     await app.confirmProposal(p.id)
     expect(app.getSnapshot().proposal?.status).toBe('failed')
     expect(app.getSnapshot().save.player.totalXp).toBe(0)
-    // replay of the same id does nothing
     await app.confirmProposal(p.id)
     expect(app.getSnapshot().save.player.totalXp).toBe(0)
     app.dispose()
@@ -275,8 +269,8 @@ describe('Glasses navigation from the controller', () => {
     expect(device.last.screen).toBe('quest')
     pickItem(/Complete/)
     await new Promise((r) => setTimeout(r, 20))
-    expect(app.getSnapshot().save.rewardLedger.reduce((s, r) => s + r.xp, 0)).toBe(20) // quest reward, once
-    expect(app.getSnapshot().save.player.totalXp).toBe(40) // + Training “Finish a quest” (+20, once)
+    expect(app.getSnapshot().save.rewardLedger.reduce((s, r) => s + r.xp, 0)).toBe(20)
+    expect(app.getSnapshot().save.player.totalXp).toBe(40)
     expect(device.last.screen).toBe('companion')
     app.dispose()
   })
@@ -307,7 +301,6 @@ describe('— optional AI providers chosen on the device, answered on the server
     const last = app.getSnapshot().chat.turns.at(-1)!
     expect(last.source).toBe('ai')
     expect(last.provider).toBe('anthropic')
-    // a choice the server does not offer falls back to the default and is not sent
     await app.setAiProvider('ollama')
     expect(app.getSnapshot().chat.label).toBe('Gemini')
     await app.sendChat('again')
@@ -328,7 +321,7 @@ describe('— task lists become quests; finishing one offers a confirmed write-b
     expect(v.label).toContain('demo')
     const first = v.tasks[0]!
     await app.importTasks('todoist', [first.id])
-    await app.importTasks('todoist', [first.id]) // dedupe
+    await app.importTasks('todoist', [first.id])
     const imported = app.getSnapshot().save.quests.filter((q) => q.externalRef?.provider === 'todoist')
     expect(imported).toHaveLength(1)
     expect(imported[0]!.source).toBe('todoist')
@@ -340,7 +333,7 @@ describe('— task lists become quests; finishing one offers a confirmed write-b
     const p = app.getSnapshot().proposal!
     expect(p.params.kind).toBe('task_complete')
     expect(p.external).toBe(true)
-    expect(p.status).toBe('pending') // nothing written before confirmation
+    expect(p.status).toBe('pending')
     await app.confirmProposal(p.id)
     const done = app.getSnapshot().proposal!
     expect(done.status).toBe('done')
@@ -354,7 +347,6 @@ describe('— task lists become quests; finishing one offers a confirmed write-b
   it('live but not connected: completion is local only and says so honestly', async () => {
     handler = aiOnline(() => json({ ok: false }, 404))
     const { app } = await bootApp()
-    // a quest that was imported earlier (e.g. before a reload, which drops the in-memory session)
     await app.questCommand({ type: 'quest/create', input: { title: 'Renew passport', category: 'personal', difficulty: 'normal', estimatedMinutes: 30, skill: 'DIS', source: 'google_tasks', externalRef: { provider: 'google_tasks', resourceId: 'g1' } } })
     const q = app.getSnapshot().save.quests.find((x) => x.externalRef?.resourceId === 'g1')!
     await app.questCommand({ type: 'quest/complete', id: q.id, method: 'self_reported' })
@@ -371,7 +363,6 @@ describe('— Gmail & Slack: heads-up, reply only after confirmation, always cle
     handler = h
     const app = new App()
     await app.boot(new FakeDevice(), { forceDemo: true, resetDemo: true })
-    // demo links every synthetic inbox; keep only the one under test so the heads-up order is deterministic
     for (const p of ['gmail', 'slack', 'telegram', 'github'] as const) if (p !== only) await app.disconnectInbox(p)
     await app.refreshServer()
     await new Promise((r) => setTimeout(r, 20))
@@ -379,7 +370,6 @@ describe('— Gmail & Slack: heads-up, reply only after confirmation, always cle
       const n = app.getSnapshot().notice
       return n?.kind === 'MESSAGE_RECEIVED' && n.actions.some((a) => a.id === 'open_message' && a.provider === only)
     }
-    // anything else on screen (briefing, meeting, overdue nag) is dismissed; the mail heads-up comes after the cooldown
     for (let i = 0; i < 6 && !mine(); i++) {
       if (app.getSnapshot().notice) await app.noticeAction({ id: 'dismiss', label: 'Dismiss' })
       await app.demo('advance15')
@@ -409,8 +399,7 @@ describe('— Gmail & Slack: heads-up, reply only after confirmation, always cle
     await app.confirmProposal(p.id)
     const done = app.getSnapshot().proposal!
     expect(done.status).toBe('done')
-    expect(done.resultLines!.join(' ')).toMatch(/Sent and verified \(DEMO Gmail/)
-    // the same message never nags twice
+    expect(done.resultLines!.join(' ')).toMatch(/Sent and verified \(demo Gmail/)
     app.runEngine('tick')
     expect(app.getSnapshot().notice?.kind).not.toBe('MESSAGE_RECEIVED')
     app.dispose()
@@ -429,7 +418,7 @@ describe('— Gmail & Slack: heads-up, reply only after confirmation, always cle
     expect(p.lines.join(' ')).toContain('“Yes, that works for me.”')
     expect(p.lines.join(' ')).toMatch(/as you/)
     await app.confirmProposal(p.id)
-    expect(app.getSnapshot().proposal!.resultLines!.join(' ')).toMatch(/Sent and verified \(DEMO Telegram/)
+    expect(app.getSnapshot().proposal!.resultLines!.join(' ')).toMatch(/Sent and verified \(demo Telegram/)
     app.dispose()
   })
 
@@ -438,7 +427,7 @@ describe('— Gmail & Slack: heads-up, reply only after confirmation, always cle
     await app.enableAdultMode(true)
     app.proposeReply('gmail', 'demo-g1', 'Fine, here are the damn numbers')
     expect(app.getSnapshot().proposal?.params.kind).not.toBe('message_reply')
-    expect(app.getSnapshot().toasts.some((t) => /clean|propose/i.test(t.text))).toBe(true)
+    expect(app.getSnapshot().toasts.some((t) => /clean|propose|would not send|wouldn’t send/i.test(t.text))).toBe(true)
     app.dispose()
   })
 
@@ -458,9 +447,9 @@ describe('— Gmail & Slack: heads-up, reply only after confirmation, always cle
     )
     await app.draftReply('gmail', 'demo-g1')
     const ctx = lastBody.context as { messages: Array<{ ref: string; from: string; title: string }>; replyingTo: string }
-    expect(ctx.messages[0]).toMatchObject({ ref: 'M1', from: 'Sam Lee', title: 'Budget review — numbers by 3?' })
+    expect(ctx.messages[0]).toMatchObject({ ref: 'M1', from: 'Sam Lee', title: 'Budget review: numbers by 3?' })
     expect(ctx.replyingTo).toBe('M1')
-    expect(JSON.stringify(ctx)).not.toMatch(/demo-g1/) // ids never reach the model
+    expect(JSON.stringify(ctx)).not.toMatch(/demo-g1/)
     const p = app.getSnapshot().proposal!
     expect(p.params).toMatchObject({ kind: 'message_reply', messageId: 'demo-g1', body: 'On it — numbers by 2:30.' })
     expect(p.status).toBe('pending')
@@ -482,7 +471,7 @@ describe('Plan my day (local planner) — glasses + phone, one confirmation book
     expect(plan.focus[0]!.why).toBe('overdue')
     expect(plan.replies.length).toBeGreaterThan(0)
     expect(plan.blocks.length).toBeGreaterThan(0)
-    for (const b of plan.blocks) for (const e of s.calendar.events.filter((x) => !x.allDay)) expect(b.start < e.end && b.end > e.start).toBe(false) // never on top of a meeting
+    for (const b of plan.blocks) for (const e of s.calendar.events.filter((x) => !x.allDay)) expect(b.start < e.end && b.end > e.start).toBe(false)
     app.bookPlan()
     const p = app.getSnapshot().proposal!
     expect(p.params.kind).toBe('calendar_create_many')
@@ -493,7 +482,7 @@ describe('Plan my day (local planner) — glasses + phone, one confirmation book
     expect(s.proposal!.status).toBe('done')
     expect(s.proposal!.resultLines![0]).toMatch(new RegExp(`Created and verified ${plan.blocks.length} of ${plan.blocks.length} in the DEMO calendar`))
     expect(s.calendar.events.length).toBe(before + plan.blocks.length)
-    expect(new Set(s.calendar.events.map((e) => e.id)).size).toBe(s.calendar.events.length) // one event per block, distinct ids
+    expect(new Set(s.calendar.events.map((e) => e.id)).size).toBe(s.calendar.events.length)
     app.dispose()
   })
 })
@@ -523,7 +512,7 @@ describe('— the assistant layer (training, catch-up, focus, prep, running late
     for (const step of ['catchup', 'reply', 'focus', 'complete', 'glasses'] as const) await app.markTraining(step)
     s = app.getSnapshot()
     expect(s.save.player.totalXp).toBe(xp0 + 120)
-    expect(s.notice?.kind).toBe('CELEBRATION') // crossing 100 XP is a real level-up
+    expect(s.notice?.kind).toBe('CELEBRATION')
     app.dispose()
     const app2 = new App()
     await app2.boot(new FakeDevice(kv))
@@ -603,7 +592,7 @@ describe('— the assistant layer (training, catch-up, focus, prep, running late
     const p = app.getSnapshot().proposal!
     expect(p.params.kind).toBe('message_mark_read')
     await app.confirmProposal(p.id)
-    expect(app.getSnapshot().proposal!.resultLines![0]).toMatch(/Marked read and verified \(DEMO GitHub/)
+    expect(app.getSnapshot().proposal!.resultLines![0]).toMatch(/Marked read and verified \(demo GitHub/)
     await new Promise((r) => setTimeout(r, 20))
     expect(app.getSnapshot().inbox.github.items.some((m) => m.id === gh[0]!.id)).toBe(false)
     app.dispose()
@@ -670,17 +659,15 @@ describe('— Ask my notes (Notion) and the Telegram channel digest', () => {
     const s0 = app.getSnapshot()
     expect(s0.notes.ready).toBe(true)
     expect(s0.notes.questions[0]).toBe('Notes about Design review with Alex')
-    // glasses: home offers it, the notes screen lists tap-only questions
     expect((await glasses(app, { name: 'home' })).lists[0]!.items).toContain('Ask my notes')
     const notes = await glasses(app, { name: 'notes' })
     expect(notes.screen).toBe('notes')
     expect(validatePage(notes)).toEqual([])
     expect(notes.lists[0]!.items.slice(0, 3)).toEqual(s0.notes.questions.map((q) => (Buffer.byteLength(q) > 60 ? expect.any(String) : q)))
-    // tapping the first suggestion asks it
     device.input({ kind: 'select', index: 0 })
     await new Promise((r) => setTimeout(r, 30))
     expect(app.getSnapshot().brief).toMatchObject({ kind: 'notes', title: 'Notes · Design review with Alex' })
-    expect(app.getSnapshot().brief!.line.text).not.toMatch(/Also in/) // “(demo)” in the title doesn't drag in every demo page
+    expect(app.getSnapshot().brief!.line.text).not.toMatch(/Also in/)
     expect(app.getSnapshot().brief!.line.text).toMatch(/Design review prep \(demo\)/)
     await app.handleIntent({ type: 'ask_notes', question: 'What did we decide about pricing?' })
     const b = app.getSnapshot().brief!
@@ -689,10 +676,8 @@ describe('— Ask my notes (Notion) and the Telegram channel digest', () => {
     expect(b.line.text).toMatch(/\$5 per month/)
     expect(device.last.screen).toBe('brief')
     expect(validatePage(device.last)).toEqual([])
-    // nothing relevant → says so, never invents
     await app.askNotes('quarterly tax forms')
     expect(app.getSnapshot().brief!.line.text).toBe('Nothing in your Notion notes matches “quarterly tax forms”.')
-    // meeting prep offers the notes for that meeting
     const ev = app.getSnapshot().calendar.events.find((e) => /Design review/.test(e.title))!
     await app.meetingPrep(ev.id)
     expect(app.getSnapshot().brief!.actions.map((a) => a.label)).toContain('Notes for this')
@@ -719,10 +704,8 @@ describe('— Ask my notes (Notion) and the Telegram channel digest', () => {
     expect(ask.documents.every((d) => d.text.length <= 1500)).toBe(true)
     expect(app.getSnapshot().brief).toMatchObject({ kind: 'notes', origin: 'ai' })
     expect(app.getSnapshot().brief!.line.text).toMatch(/\$5 a month/)
-    // other requests carry no documents
     await app.catchUp()
     expect(seen.find((x) => /Catch me up/.test(x.message))?.documents ?? []).toEqual([])
-    // channel digest: C-refs
     await app.channelDigest()
     const dg = seen.find((x) => /^Digest my channels/.test(x.message))!
     expect(dg.documents.map((d) => [d.ref, d.kind, d.title])).toEqual([
@@ -736,7 +719,7 @@ describe('— Ask my notes (Notion) and the Telegram channel digest', () => {
 
   it('Channel digest without AI: one line per channel from the latest posts; offered on home and after Catch me up', async () => {
     const app = await demo()
-    expect(app.getSnapshot().digestReady).toBe(true) // demo Telegram starts linked
+    expect(app.getSnapshot().digestReady).toBe(true)
     expect((await glasses(app, { name: 'home' })).lists[0]!.items).toContain('Channel digest')
     await app.catchUp()
     expect(app.getSnapshot().brief!.actions.map((a) => a.label)).toContain('Channel digest')

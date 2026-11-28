@@ -1,4 +1,3 @@
-/** Original 5×7 bitmap font rendered as crisp SVG rects — used for headlines/branding only. */
 const G: Record<string, string[]> = {
   A: ['01110', '10001', '10001', '11111', '10001', '10001', '10001'],
   B: ['11110', '10001', '10001', '11110', '10001', '10001', '11110'],

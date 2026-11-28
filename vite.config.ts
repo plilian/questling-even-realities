@@ -2,12 +2,6 @@
 import { defineConfig, type Plugin, type ViteDevServer } from 'vite'
 import react from '@vitejs/plugin-react'
 
-/**
- * Dev-only: mounts the stateless Questling API (server/app.ts) on the Vite dev
- * server so `npm run dev` serves client + API from one origin (no CORS in dev,
- * and the official simulator can load http://localhost:5173 directly).
- * Production uses `npm run build && npm start` (server/main.ts).
- */
 function questlingApi(): Plugin {
   return {
     name: 'questling-api',

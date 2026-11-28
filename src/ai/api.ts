@@ -1,7 +1,5 @@
 import type { AiProviderId } from '../shared/ai'
 
-/** Thin client for the Questling stateless API. Access token is held in memory only. */
-
 const BASE = (import.meta.env?.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') ?? ''
 
 export class ApiError extends Error {
@@ -16,7 +14,6 @@ export class ApiError extends Error {
 export interface ProviderInfo {
   id: AiProviderId
   model: string
-  /** native: understands voice itself; routed: voice is answered by another configured provider; none: no voice */
   voice: 'native' | 'routed' | 'none'
 }
 
@@ -51,7 +48,6 @@ export class ApiClient {
       const r = await fetch(`${this.base}/api/status`, { signal: AbortSignal.timeout(5000) })
       if (!r.ok) throw new Error()
       const b = await r.json()
-      // tolerate an older server that predates multi-provider / task fields
       const ai = { ...OFFLINE_STATUS.ai, ...b.ai }
       if (ai.configured && !ai.providers.length && ai.model) ai.providers = [{ id: 'gemini', model: ai.model, voice: 'native' }]
       if (ai.configured && !ai.default) ai.default = ai.providers[0]?.id ?? 'gemini'

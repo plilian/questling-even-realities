@@ -25,7 +25,6 @@ const QUICK: Record<CompanionId, string> = {
   savage: 'Roast my to-do list.',
 }
 
-/** The conversation, opened from the Today scene, the floating portrait or a notice. */
 export function TalkSheet({ onClose }: { onClose: () => void }) {
   const s = useApp()
   const c = COMPANIONS[s.save.companion.id]
@@ -56,7 +55,7 @@ export function TalkSheet({ onClose }: { onClose: () => void }) {
           <span>{c.title}</span>
         </div>
         <span className={`pill ${ai ? 'on' : ''}`}>
-          <i /> {ai ? s.chat.label : 'Local'}
+          <i /> {ai ? s.chat.label : 'Offline'}
         </span>
       </div>
       <div className="talk-body">
@@ -82,7 +81,7 @@ export function Companion({ inSheet = false }: { inSheet?: boolean }) {
   const ai = s.server.reachable && s.server.ai.configured
   const chosen = s.server.ai.providers.find((p) => p.id === s.chat.provider)
   const voiceTarget = chosen?.voice === 'native' ? chosen : (s.server.ai.providers.find((p) => p.id === s.server.ai.default && p.voice === 'native') ?? s.server.ai.providers.find((p) => p.voice === 'native'))
-  const voiceLabel = voiceTarget ? AI_PROVIDER_LABELS[voiceTarget.id] : 'the AI server'
+  const voiceLabel = voiceTarget ? AI_PROVIDER_LABELS[voiceTarget.id] : 'the AI'
   const rec = s.voice.state === 'listening'
   const m = MOMENTS[moment]!
   const intro = app.previewLine(cid, 'intro', {}).line.text
@@ -129,7 +128,7 @@ export function Companion({ inSheet = false }: { inSheet?: boolean }) {
               <img className="pixel" src={asset(`companions/${cid}/${t.emotion ?? 'idle'}.png`)} alt="" />
               <div className="say">
                 {t.line ? finalizeLine(t.line, s.policy, cid).text : t.text}
-                <span className="src">{t.source === 'ai' ? (t.provider ? AI_PROVIDER_LABELS[t.provider] : 'AI') : 'Local'}</span>
+                <span className="src">{t.source === 'ai' ? (t.provider ? AI_PROVIDER_LABELS[t.provider] : 'AI') : 'Quick answer'}</span>
               </div>
             </div>
           ),
@@ -185,7 +184,7 @@ export function Companion({ inSheet = false }: { inSheet?: boolean }) {
       <p className="tiny faint" style={{ margin: '8px 4px 0' }}>
         {rec ? (
           <>
-            Recording — tap the mic to send, or{' '}
+            Recording. Tap the mic to send, or{' '}
             <button type="button" className="btn quiet sm" style={{ minHeight: 0, padding: 0 }} onClick={() => void app.cancelVoice()}>
               cancel
             </button>
@@ -298,7 +297,7 @@ export function Companion({ inSheet = false }: { inSheet?: boolean }) {
         <h3>Language</h3>
       </div>
       <div className="rows">
-        <Row title="18+ Language Mode" sub={s.policy.adultEnabled ? `On — ${s.policy.profanityLevel === 'uncensored' ? 'Full 18+: no filter on The Savage' : 'The Savage may swear'}. Switching off is instant.` : 'Off. Lets The Savage go full adult: real swearing and crude jokes. Adults only.'}>
+        <Row title="18+ Language Mode" sub={s.policy.adultEnabled ? `On. ${s.policy.profanityLevel === 'uncensored' ? 'Full 18+: no filter on The Savage' : 'The Savage may swear'}. Switching off is instant.` : 'Off. Lets The Savage go full adult: real swearing and crude jokes. Adults only.'}>
           <Toggle label="18+ Language Mode" adult on={s.policy.adultEnabled} onChange={() => (s.policy.adultEnabled ? void app.disableAdultMode() : setAdultOpen(true))} />
         </Row>
         <div className="block">
@@ -317,7 +316,7 @@ export function Companion({ inSheet = false }: { inSheet?: boolean }) {
             ]}
           />
           <div className="tiny faint" style={{ marginTop: 6 }}>
-            Mild = clean euphemisms (darn, heck). Strong = real swearing. Full 18+ = no filter: heavy swearing, crude adult jokes and innuendo — never explicit sex, slurs or attacks on you. Strong and Full need 18+ mode.
+            Mild = clean euphemisms (darn, heck). Strong = real swearing. Full 18+ = no filter: heavy swearing, crude adult jokes and innuendo, but never explicit sex, slurs or attacks on you. Strong and Full need 18+ mode.
           </div>
         </div>
       </div>

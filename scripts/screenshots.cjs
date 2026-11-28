@@ -1,10 +1,5 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 /* global window, document, localStorage, __dirname */
-/**
- * Phone screenshots for README/docs (Playwright, 390×844 @2x, demo data only).
- * Prereq: `npm run dev`. Usage: node scripts/screenshots.cjs [baseUrl]
- * (Playwright is not a project dependency: NODE_PATH=$(npm root -g) if installed globally.)
- */
 const { chromium } = require('playwright')
 const path = require('node:path')
 
@@ -23,7 +18,6 @@ const OUT = path.join(__dirname, '..', 'docs', 'screenshots')
   await page.goto(`${BASE}/?demo=reset`)
   await page.waitForTimeout(1500)
   await shot('phone_home')
-  // Training sits right under the XP bar
   await page.locator('.training').scrollIntoViewIfNeeded()
   await page.evaluate(() => window.scrollBy(0, 160)); await page.waitForTimeout(250)
   await shot('phone_training')
@@ -45,7 +39,6 @@ const OUT = path.join(__dirname, '..', 'docs', 'screenshots')
 
   await nav('Camp'); await page.waitForTimeout(500)
   await shot('phone_settings')
-  // demo integrations: synthetic data, nothing leaves the device
   await page.getByRole('button', { name: 'Connect Todoist' }).click()
   await page.waitForTimeout(500)
   await page.locator('h3', { hasText: 'Task lists' }).scrollIntoViewIfNeeded()
@@ -67,7 +60,6 @@ const OUT = path.join(__dirname, '..', 'docs', 'screenshots')
   await shot('phone_plan')
   await page.keyboard.press('Escape'); await page.waitForTimeout(300)
 
-  // dismiss whatever the companion is saying, then catch up and focus
   for (let i = 0; i < 3; i++) { await page.locator('.scene button', { hasText: '×' }).first().click({ timeout: 1500 }).catch(() => {}); await page.waitForTimeout(250) }
   await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(200)
   await page.getByRole('button', { name: /^(Catch me up|Recap my day)$/ }).first().click(); await page.waitForTimeout(500)

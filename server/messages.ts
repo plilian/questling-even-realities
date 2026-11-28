@@ -8,32 +8,15 @@ import { telegramDigest, telegramList, telegramReply } from './telegram'
 import type { DigestChannel } from '../src/shared/notes'
 import { githubList, githubMarkRead } from './github'
 
-/**
- * Mail & chat adapters.
- *
- * Gmail — scopes gmail.metadata (headers + labels, never bodies) and gmail.send (send only).
- *   Reads unread INBOX messages: sender display name, subject, time, IMPORTANT label. Email
- *   addresses stay on the server; replies are addressed server-side from the original headers.
- * Slack — user scopes search:read, chat:write, users:read. Reads recent messages that mention
- *   the user; replies go into the same thread.
- * Telegram — the user's own bot (server/telegram.ts).
- * Every reply needs the user's confirmation in the app, is idempotent per proposal, is kept clean
- * (no profanity is ever sent on the user's behalf, whatever the companion's language mode) and is
- * verified with the provider before success is shown.
- */
-
 const MAX_ITEMS = 10
 
 function clip(s: string, n: number) {
   const t = s.replace(/\s+/g, ' ').trim()
   return t.length > n ? `${t.slice(0, n - 1)}…` : t
 }
-/** Header values must never carry CR/LF (header injection). */
 function headerSafe(s: string) {
   return s.replace(/[\r\n]+/g, ' ').trim()
 }
-
-// ---------------------------------------------------------------- Gmail
 
 const GHeader = z.object({ name: z.string(), value: z.string() })
 const GMessage = z.object({
@@ -46,7 +29,6 @@ const GMessage = z.object({
 type GMessageT = z.infer<typeof GMessage>
 const header = (m: GMessageT, name: string) => m.payload.headers.find((h) => h.name.toLowerCase() === name.toLowerCase())?.value ?? ''
 
-/** `"Sam Lee" <sam@x.com>` → `Sam Lee`; `sam@x.com` → `sam`. Addresses never leave the server. */
 export function displayName(from: string): string {
   const m = from.match(/^\s*"?([^"<]*?)"?\s*<[^>]+>\s*$/)
   if (m && m[1]!.trim()) return clip(m[1]!, 80)
@@ -96,17 +78,14 @@ function b64url(s: string) {
   return Buffer.from(s, 'utf8').toString('base64url')
 }
 function encodeWord(s: string) {
-  // RFC 2047 so any language survives in the subject line
   return /^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${Buffer.from(s, 'utf8').toString('base64')}?=`
 }
 
-/** Exactly one bare address from a From/Reply-To header (no display names, groups or extra recipients). */
 export function pickAddress(h: string): string | null {
   const m = h.match(/<([^<>\s@]+@[^<>\s@]+)>/) ?? h.match(/([^\s<>,;:"()]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/)
   return m ? m[1]! : null
 }
 
-/** Build the RFC 2822 reply. Exported for tests. */
 export function buildGmailReply(orig: { from: string; replyTo: string; subject: string; messageId: string; references: string }, body: string): string {
   const to = pickAddress(orig.replyTo) ?? pickAddress(orig.from)
   if (!to) throw new HttpError(422, 'reply_address_missing')
@@ -135,13 +114,10 @@ async function gmailReply(cfg: ServerConfig, s: TaskSession, messageId: string, 
   if (!r.ok) throw new HttpError(502, 'message_send_failed')
   const sent = z.object({ id: z.string() }).safeParse(await r.json().catch(() => null))
   if (!sent.success) throw new HttpError(502, 'message_send_unverified')
-  // verify: the message exists in the mailbox with the SENT label
   const check = await gmailGet(cfg, s, sent.data.id, ['To'])
   if (!check || !check.labelIds.includes('SENT')) throw new HttpError(502, 'message_send_unverified')
   return { id: sent.data.id, to: displayName(header(orig, 'Reply-To') || header(orig, 'From')), at: Date.now() }
 }
-
-// ---------------------------------------------------------------- Slack
 
 const SlackMatch = z.object({
   ts: z.string(),
@@ -183,7 +159,6 @@ async function slackName(cfg: ServerConfig, s: TaskSession, uid: string): Promis
   return clip(name, 60)
 }
 
-/** Slack mrkdwn → plain text: <@U1> → @name, <#C1|general> → #general, <url|label> → label. */
 export async function slackPlain(text: string, resolve: (uid: string) => Promise<string>): Promise<string> {
   let out = text
   for (const m of [...new Set(text.match(/<@([UW][A-Z0-9]+)(?:\|[^>]*)?>/g) ?? [])]) {
@@ -236,12 +211,9 @@ async function slackReply(cfg: ServerConfig, s: TaskSession, messageId: string, 
   if (!channel || !ts || !/^[A-Z0-9]+$/.test(channel) || !/^\d+\.\d+$/.test(ts)) throw new HttpError(400, 'invalid_message_id')
   const b = await slackCall(cfg, s, 'chat.postMessage', { channel, text: body, thread_ts: ts }, true)
   const posted = z.object({ ts: z.string(), channel: z.string(), message: z.object({ text: z.string().optional() }).optional() }).safeParse(b)
-  // verified by the provider: Slack returns the stored message; it must match what the user approved
   if (!posted.success || posted.data.channel !== channel || (posted.data.message?.text !== undefined && posted.data.message.text !== body)) throw new HttpError(502, 'message_send_unverified')
   return { id: `${channel}:${posted.data.ts}`, to: 'thread', at: Math.round(Number(posted.data.ts) * 1000) }
 }
-
-// ---------------------------------------------------------------- public
 
 export async function listInbox(cfg: ServerConfig, s: TaskSession, ack: string[] = []): Promise<{ items: InboxItem[]; label: string; canReply: boolean; captures?: Capture[] }> {
   requireKind(s, 'messages')
@@ -262,8 +234,6 @@ export const ReplySchema = z.object({
 })
 
 export const MarkReadSchema = z.object({ proposalId: z.string().regex(/^prop_[A-Za-z0-9]{8,40}$/), messageId: z.string().min(1).max(64) })
-/** GitHub only: mark a notification thread read (confirm-first, verified, idempotent). */
-/** Channel digest (Telegram only): recent posts of the channels and groups your bot can read. */
 export async function messageDigest(cfg: ServerConfig, s: TaskSession): Promise<DigestChannel[]> {
   requireKind(s, 'messages')
   if (s.provider !== 'telegram') throw new HttpError(400, 'digest_needs_telegram')
@@ -282,7 +252,6 @@ export async function markMessageRead(cfg: ServerConfig, s: TaskSession, input: 
 export async function replyToMessage(cfg: ServerConfig, s: TaskSession, input: z.infer<typeof ReplySchema>): Promise<{ sent: { id: string; to: string; at: number }; reconciled: boolean }> {
   requireKind(s, 'messages')
   if (!s.canSend || s.provider === 'github') throw new HttpError(403, 'reply_permission_missing')
-  // Outgoing messages speak for the user: always clean, regardless of the 18+ companion mode.
   if (containsProfanity(input.body)) throw new HttpError(422, 'outgoing_message_must_be_clean')
   const prior = s.sent.get(input.proposalId)
   if (prior) return { sent: prior, reconciled: true }

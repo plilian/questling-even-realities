@@ -4,13 +4,6 @@ import { HttpError } from './security'
 import type { TaskSession } from './tasks'
 import type { InboxItem } from '../src/shared/messages'
 
-/**
- * GitHub notifications — review requests, mentions and
- * assignments as heads-ups. GitHub's notifications endpoints only accept a personal access token
- * (classic), so the user pastes one with ONLY the `notifications` scope on the /link page (never in
- * the app). Read: participating notification threads (repo, subject title, reason). The only write is
- * “mark as read”, after the user confirms, verified by reading the thread back.
- */
 export const GITHUB_TOKEN_RE = /^(ghp_[A-Za-z0-9]{30,255}|gho_[A-Za-z0-9]{30,255})$/
 const API_VERSION = '2026-03-10'
 const WANTED = new Set(['review_requested', 'mention', 'team_mention', 'assign', 'approval_requested'])
@@ -54,7 +47,6 @@ async function gh(cfg: ServerConfig, token: string, path: string, init: RequestI
   return r
 }
 
-/** Checks a pasted token: it must work and carry the notifications (or repo) scope. */
 export async function inspectGithubToken(cfg: ServerConfig, token: string): Promise<{ login: string }> {
   if (!GITHUB_TOKEN_RE.test(token)) throw new HttpError(400, 'github_token_invalid')
   let r: Response
@@ -94,7 +86,6 @@ export async function githubList(cfg: ServerConfig, s: TaskSession): Promise<Inb
   return out
 }
 
-/** The only write: mark one thread as read, then read it back. */
 export async function githubMarkRead(cfg: ServerConfig, s: TaskSession, threadId: string): Promise<void> {
   if (!/^\d{1,20}$/.test(threadId)) throw new HttpError(400, 'invalid_message_id')
   const w = await gh(cfg, s.accessToken, `/notifications/threads/${threadId}`, { method: 'PATCH' })

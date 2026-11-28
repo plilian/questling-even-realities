@@ -1,10 +1,5 @@
 import { getAdvW, measureTextWrap, pxTruncate } from '@evenrealities/pretext'
 
-/**
- * Pixel-accurate text fitting for the G2 firmware font (official @evenrealities/pretext).
- * Line height is fixed at 27 px. Characters missing from the firmware font are
- * replaced with safe equivalents so nothing renders as placeholder boxes.
- */
 export const LINE_H = 27
 
 const REPLACE: Record<string, string> = {
@@ -31,7 +26,6 @@ function supported(cp: number): boolean {
   return s
 }
 
-/** Replace/strip glyphs the firmware cannot draw (emoji, unsupported symbols). */
 export function glassSafe(text: string): string {
   let out = ''
   for (const ch of text) {
@@ -41,7 +35,6 @@ export function glassSafe(text: string): string {
       continue
     }
     const cp = ch.codePointAt(0)!
-    // Even FAQ: no emoji on glasses — drop astral-plane pictographs and variation selectors even if a fallback glyph exists
     if (cp >= 0x1f000 || cp === 0xfe0f || cp === 0x200d) continue
     if (supported(cp)) out += ch
   }
@@ -56,7 +49,6 @@ export function truncate(s: string, maxPx: number): string {
   return pxTruncate(glassSafe(s), maxPx)
 }
 
-/** Fit text into a box: wraps by the firmware rules and truncates the last visible line with an ellipsis. */
 export function fitText(text: string, innerWidth: number, maxLines: number): string {
   const safe = glassSafe(text)
   const out: string[] = []
@@ -92,14 +84,12 @@ export function fitText(text: string, innerWidth: number, maxLines: number): str
   return out.slice(0, maxLines).join('\n')
 }
 
-/** Text progress bar using firmware glyphs. */
 export function bar(fraction: number, segments: number, full = '━', empty = '─'): string {
   const f = Math.max(0, Math.min(1, fraction))
   const n = Math.round(f * segments)
   return full.repeat(n) + empty.repeat(segments - n)
 }
 
-/** Pad-right to a pixel width using spaces (no alignment support in firmware). */
 export function padToPx(s: string, px: number): string {
   let out = glassSafe(s)
   const space = textWidth(' ') || 5

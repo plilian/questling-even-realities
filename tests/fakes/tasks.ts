@@ -2,12 +2,6 @@ import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { FakeGoogle } from './google'
 
-/**
- * Contract fakes of the Todoist API v1, Notion API (2025-09-03 data sources) and Google Tasks v1
- * endpoints Questling uses, plus their OAuth token/revoke endpoints. They encode the documented
- * behaviour the adapters rely on.
- */
-
 interface TodoistTask {
   id: string
   content: string
@@ -34,20 +28,16 @@ export class FakeTasks {
   server!: Server
   base = ''
   calls: Array<{ method: string; path: string; headers: Record<string, string | string[] | undefined>; body: string }> = []
-  // Todoist
   todoistCodes = new Set<string>()
   todoistTokens = new Set<string>()
   todoistRevoked = new Set<string>()
   todoist = new Map<string, TodoistTask>()
-  // Notion
   notionCodes = new Set<string>()
   notionTokens = new Set<string>()
   notionRevoked = new Set<string>()
   notionPages = new Map<string, NotionPage>()
   notionStatusMode = false
-  /** pages shared with the integration, for “Ask my notes” (title + blocks) */
   notionNotes = new Map<string, { id: string; title: string; edited: string; blocks: Array<{ type: string; text: string; checked?: boolean }> }>()
-  // Google Tasks
   gtasks = new Map<string, GTask>()
   failClose = false
 
@@ -126,7 +116,6 @@ export class FakeTasks {
       const bearer = (req.headers.authorization ?? '').replace(/^Bearer /, '')
       const p = url.pathname
 
-      // ---------------- Todoist
       if (p === '/todoist/oauth/access_token' && req.method === 'POST') {
         const f = new URLSearchParams(raw)
         if (f.get('client_id') !== 'todo-client' || f.get('client_secret') !== 'todo-secret') return send(401, { error: 'invalid_client' })
@@ -161,7 +150,6 @@ export class FakeTasks {
         return send(404, { error: 'not_found' })
       }
 
-      // ---------------- Notion
       if (p === '/notion/v1/oauth/token' && req.method === 'POST') {
         const expected = `Basic ${Buffer.from('notion-client:notion-secret').toString('base64')}`
         if (req.headers.authorization !== expected) return send(401, { error: 'invalid_client' })
@@ -185,7 +173,6 @@ export class FakeTasks {
         if (rest === '/search' && req.method === 'POST') {
           const b = JSON.parse(raw || '{}')
           if (b.filter?.value === 'page') {
-            // Notion's search matches titles; results sorted by last edit when asked
             const q = String(b.query ?? '').toLowerCase()
             const pages = [...this.notionNotes.values()].filter((n) => !q || n.title.toLowerCase().includes(q)).sort((x, y) => y.edited.localeCompare(x.edited)).slice(0, Number(b.page_size ?? 100))
             return send(200, { object: 'list', has_more: false, results: pages.map((n) => ({ object: 'page', id: n.id, last_edited_time: n.edited, properties: { Name: { id: 'title', type: 'title', title: [{ plain_text: n.title }] }, Tags: { type: 'multi_select', multi_select: [] } } })) })
@@ -223,7 +210,6 @@ export class FakeTasks {
         return send(404, { object: 'error' })
       }
 
-      // ---------------- Google Tasks (tokens come from FakeGoogle)
       if (p.startsWith('/gtasks/tasks/v1/lists/@default/tasks')) {
         if (!this.google.validTokens.has(bearer)) return send(401, { error: { code: 401 } })
         const id = decodeURIComponent(p.split('/tasks/v1/lists/@default/tasks')[1]?.replace(/^\//, '') ?? '')

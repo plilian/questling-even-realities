@@ -11,7 +11,6 @@ export interface InboxResult {
   label: string
   canReply: boolean
   fetchedAt: number
-  /** Telegram “/quest …” notes sent to the user's own bot */
   captures?: Capture[]
 }
 
@@ -24,9 +23,7 @@ export interface InboxService {
   cancelLink(): void
   list(ack?: string[]): Promise<InboxResult>
   reply(input: { proposalId: string; messageId: string; body: string }): Promise<{ to: string; reconciled: boolean }>
-  /** GitHub: mark a notification read (verified by the server) */
   markRead?(input: { proposalId: string; messageId: string }): Promise<{ reconciled: boolean }>
-  /** Telegram: recent posts of the channels and groups your bot can read */
   digest?(): Promise<DigestChannel[]>
   disconnect(): Promise<{ revoked: boolean }>
   onChange: (() => void) | null
@@ -36,7 +33,6 @@ const ListResp = z.object({ items: z.array(InboxItemSchema), label: z.string(), 
 const DigestResp = z.object({ channels: z.array(DigestChannelSchema).max(20), fetchedAt: z.number() })
 const ReplyResp = z.object({ verified: z.literal(true), reconciled: z.boolean(), sent: z.object({ id: z.string(), to: z.string(), at: z.number() }) })
 
-/** Gmail / Slack through the Questling proxy. The session handle lives in memory only. */
 export class LiveInbox implements InboxService {
   readonly mode = 'live' as const
   private handle: string | null = null
@@ -80,7 +76,7 @@ export class LiveInbox implements InboxService {
           if (p.status === 'denied') return this.set({ state: 'permission_missing' })
           if (p.status === 'expired') return this.set({ state: 'disconnected' })
         } catch {
-          /* transient — keep polling until expiry */
+          /* transient, keep polling until expiry */
         }
         this.pollTimer = setTimeout(tick, 2500)
       }
@@ -168,7 +164,6 @@ export class LiveInbox implements InboxService {
   }
 }
 
-/** SYNTHETIC demo inbox, clearly labelled as demo in the UI. Nothing is sent anywhere. */
 export class DemoInbox implements InboxService {
   readonly mode = 'demo' as const
   private items: InboxItem[]
@@ -184,12 +179,11 @@ export class DemoInbox implements InboxService {
   ) {
     this.born = now
     const min = 60_000
-    // demo: one note sent to your own bot from another device (“/quest Call the bank about the card”)
     if (provider === 'telegram') this.captures = [{ id: '5550009:7', text: 'Call the bank about the new card', from: 'You (via @your_bot)', at: now - 25 * min }]
     this.items =
       provider === 'gmail'
         ? [
-            { id: 'demo-g1', provider, from: 'Sam Lee', title: 'Budget review — numbers by 3?', preview: '', where: 'Inbox', at: now - 6 * min, important: true, canReply: true },
+            { id: 'demo-g1', provider, from: 'Sam Lee', title: 'Budget review: numbers by 3?', preview: '', where: 'Inbox', at: now - 6 * min, important: true, canReply: true },
             { id: 'demo-g2', provider, from: 'Skyways', title: 'Check-in is open for your Friday flight', preview: '', where: 'Inbox', at: now - 55 * min, important: false, canReply: true },
             { id: 'demo-g3', provider, from: 'Maya', title: 'Lunch on Friday?', preview: '', where: 'Inbox', at: now - 140 * min, important: false, canReply: true },
           ]
@@ -205,10 +199,9 @@ export class DemoInbox implements InboxService {
             ]
           : [
             { id: 'CDEMO:1700000000.000100', provider, from: 'Alex', title: 'Alex in #design', preview: '@you can you look at the deck before 3? Mostly the pricing slide.', where: '#design', at: now - 9 * min, important: true, canReply: true },
-            { id: 'CDEMO:1700000000.000200', provider, from: 'Priya', title: 'Priya in #launch', preview: '@you the demo video link is in the doc — thumbs up if it works for you.', where: '#launch', at: now - 95 * min, important: true, canReply: true },
+            { id: 'CDEMO:1700000000.000200', provider, from: 'Priya', title: 'Priya in #launch', preview: '@you the demo video link is in the doc, thumbs up if it works for you.', where: '#launch', at: now - 95 * min, important: true, canReply: true },
           ]
   }
-  /** demo channel digest: SYNTHETIC channels and a group, labelled demo in the UI */
   async digest(): Promise<DigestChannel[]> {
     if (this.provider !== 'telegram') throw new ApiError(400, 'digest_needs_telegram')
     if (!this.linked) throw new ApiError(401, 'tasks_not_connected')

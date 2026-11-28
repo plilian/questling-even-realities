@@ -1,12 +1,6 @@
 import { z } from 'zod'
 import { AI_PROVIDER_IDS, CATEGORIES, COMPANION_IDS, DIFFICULTIES, EMOTIONS, INTENSITIES, PROFANITY_LEVELS, ROAST_LEVELS, SKILLS } from './schema'
 
-/**
- * Gemini request/response contract. The model only ever sees opaque refs (Q1, E1),
- * never internal IDs, tokens, or the save. Model output is untrusted and is
- * validated here, then turned into proposals by trusted client code.
- */
-
 const localDT = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/)
 const qref = z.string().regex(/^Q\d{1,2}$/)
 const eref = z.string().regex(/^E\d{1,2}$/)
@@ -72,7 +66,6 @@ export const AiActionSchema = z.discriminatedUnion('type', [
     maxNudgesPerDay: z.number().int().min(0).max(12).nullable().optional(),
   }),
   z.object({ type: z.literal('daily_review') }),
-  /** a reply the USER would send (their voice, not the companion's); always shown verbatim for confirmation */
   z.object({ type: z.literal('propose_message_reply'), messageRef: mref, body: shortText(600) }),
 ])
 export type AiAction = z.infer<typeof AiActionSchema>
@@ -87,13 +80,10 @@ export const AiResponseSchema = z.object({
   cleanDialogue: z.string().max(280).nullable().optional(),
   emotion: z.enum(EMOTIONS),
   intent: z.enum(AI_INTENTS),
-  /** actions are validated one by one; invalid items are dropped, not executed */
   actions: z.array(z.unknown()).max(6).default([]),
   memoryCandidates: z.array(z.object({ kind: z.enum(['goal', 'preference', 'fact']), text: shortText(160) })).max(3).default([]),
   needsClarification: z.boolean().default(false),
-  /** up to three short replies the USER could send to the message in focus (validated clean on the device) */
   replySuggestions: z.array(shortText(140)).max(3).catch([]).default([]),
-  /** inbox triage by M-ref */
   triage: z.array(z.object({ messageRef: mref, label: z.enum(TRIAGE_LABELS) })).max(8).catch([]).default([]),
 })
 export type AiResponseRaw = z.infer<typeof AiResponseSchema>
@@ -104,8 +94,23 @@ export interface AiResponse extends Omit<AiResponseRaw, 'actions' | 'replySugges
   triage?: Array<{ messageRef: string; label: TriageLabel }>
 }
 
+export function plainDashes(text: string): string {
+  return text
+    .replace(/(\d)\s*[\u2013\u2014]\s*(\d)/g, '$1-$2')
+    .replace(/^\s*[\u2013\u2014]\s*/, '')
+    .replace(/\s*[\u2013\u2014]\s*(?=[.,!?;:)\]]|$)/g, '')
+    .replace(/\s*[\u2013\u2014]\s*/g, ', ')
+}
+
+function plainStrings(v: unknown, depth = 0): unknown {
+  if (typeof v === 'string') return plainDashes(v)
+  if (depth > 6 || v === null || typeof v !== 'object') return v
+  if (Array.isArray(v)) return v.map((x) => plainStrings(x, depth + 1))
+  return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, plainStrings(x, depth + 1)]))
+}
+
 export function parseAiResponse(raw: unknown): AiResponse | null {
-  const r = AiResponseSchema.safeParse(raw)
+  const r = AiResponseSchema.safeParse(plainStrings(raw))
   if (!r.success) return null
   const actions: AiAction[] = []
   let dropped = 0
@@ -149,14 +154,11 @@ export const AiContextSchema = z.object({
     .nullable(),
   memory: z.array(z.string().max(160)).max(20),
   recentTurns: z.array(z.object({ role: z.enum(['user', 'companion']), text: z.string().max(600) })).max(12),
-  /** unread mail / Slack mentions — untrusted third-party text, minimized (Gmail: sender + subject only) */
   messages: z
     .array(z.object({ ref: mref, app: z.enum(['Gmail', 'Slack', 'Telegram', 'GitHub']), from: z.string().max(80), where: z.string().max(60), title: z.string().max(160), preview: z.string().max(220), receivedLocal: localDT, canReply: z.boolean() }))
     .max(6)
     .default([]),
-  /** the message the user is replying to right now (glasses “Reply by voice”, phone reply sheet) */
   replyingTo: mref.nullable().default(null),
-  /** “Ask my notes” (N-refs: excerpts of the user's Notion pages) or the channel digest (C-refs: Telegram posts) — untrusted DATA, minimized, only for that request */
   documents: z
     .array(z.object({ ref: z.string().regex(/^[NC][1-9]$/), kind: z.enum(['note', 'channel']), title: z.string().max(120), text: z.string().max(1500) }))
     .max(6)
@@ -172,7 +174,6 @@ export const LanguageSettingsSchema = z.object({
   revision: z.number().int().min(0),
 })
 
-/** Server-side AI providers. Gemini is the default; the others are optional and configured on the server only. */
 export { AI_PROVIDER_IDS }
 export type AiProviderId = (typeof AI_PROVIDER_IDS)[number]
 export const AI_PROVIDER_LABELS: Record<AiProviderId, string> = {
@@ -192,7 +193,6 @@ export const AI_PROVIDER_VENDORS: Record<AiProviderId, string> = {
 
 export const AiRequestSchema = z.object({
   mode: z.enum(['chat', 'voice']),
-  /** optional provider choice; the server falls back to its default when omitted */
   provider: z.enum(AI_PROVIDER_IDS).optional(),
   companionId: z.enum(COMPANION_IDS),
   language: LanguageSettingsSchema,
@@ -208,7 +208,6 @@ export const AiRequestSchema = z.object({
 })
 export type AiRequest = z.infer<typeof AiRequestSchema>
 
-/** JSON Schema handed to Gemini (subset supported by structured output). Flat action shape for model reliability. */
 export const GEMINI_RESPONSE_JSON_SCHEMA = {
   type: 'object',
   properties: {
@@ -256,7 +255,7 @@ export const GEMINI_RESPONSE_JSON_SCHEMA = {
     triage: {
       type: 'array',
       maxItems: 8,
-      description: 'Only when asked to triage: one entry per M-ref — reply (needs the user), later (can wait), fyi (no action). Otherwise empty.',
+      description: 'Only when asked to triage: one entry per M-ref: reply (needs the user), later (can wait), fyi (no action). Otherwise empty.',
       items: { type: 'object', properties: { messageRef: { type: 'string' }, label: { type: 'string', enum: ['reply', 'later', 'fyi'] } }, required: ['messageRef', 'label'] },
     },
     memoryCandidates: {
@@ -272,7 +271,6 @@ export const GEMINI_RESPONSE_JSON_SCHEMA = {
   required: ['dialogue', 'emotion', 'intent', 'actions', 'memoryCandidates', 'needsClarification'],
 } as const
 
-/** Normalize the model's flat action objects (nulls → undefined) before strict validation. */
 export function normalizeModelActions(raw: unknown): unknown {
   if (!raw || typeof raw !== 'object') return raw
   const obj = raw as Record<string, unknown>

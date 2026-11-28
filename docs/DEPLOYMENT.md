@@ -1,6 +1,6 @@
 # Deployment & configuration
 
-Questling has two parts: the **plugin** (static WebView app, packaged as `.ehpk`) and a **minimal stateless server** (AI proxy — Gemini by default — plus the Calendar, task-list and mail & chat links). Quests, companions and reminders work without the server.
+Questling has two parts: the **plugin** (static WebView app, packaged as `.ehpk`) and a **minimal stateless server** (AI proxy, Gemini by default, plus the Calendar, task-list and mail & chat links). Quests, companions and reminders work without the server.
 
 ## 1. Local development
 
@@ -15,10 +15,10 @@ npm run dev          # http://localhost:5173 (client + API on one origin)
 
 ## 2. Gemini
 
-1. Create a key at https://aistudio.google.com/apikey (check current free/paid terms — on free tiers Google may use prompts to improve products).
+1. Create a key at https://aistudio.google.com/apikey (check the current free and paid terms; on free tiers Google may use prompts to improve products).
 2. In `.env`: `GEMINI_API_KEY=…` and optionally `GEMINI_MODEL=gemini-3.8-flash` (default; verified stable on 2026-11-24).
-3. Restart `npm run dev`. *Camp → AI companion brain* should show **Gemini ready**; the status dot in the header turns green.
-4. Verify: Companion tab → “Break down launching my portfolio” → a *Create 3–5 quests* confirmation appears.
+3. Restart `npm run dev`. *Camp → Companion brain* should show **Gemini ready**; the status dot in the header turns green.
+4. Verify: Companion tab → “Break down launching my portfolio” → a *Create 3 to 5 quests* confirmation appears.
 
 Cost controls: `AI_RATE_PER_MINUTE` (per access token), `AI_DAILY_BUDGET` (global, in-memory, resets on restart), request/response schema validation, 15 s voice cap.
 
@@ -33,7 +33,7 @@ Gemini stays the default. Each extra provider switches on only when its variable
 | OpenRouter | `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` (e.g. `vendor/model`) | OpenAI-compatible; `provider.require_parameters` routes only to endpoints that honour `response_format`; falls back once to JSON mode; text only |
 | Ollama | `OLLAMA_MODEL`, optional `OLLAMA_BASE_URL` (default `http://127.0.0.1:11434`) | Native `/api/chat` with a JSON-schema `format`; runs next to the server, no key; text only |
 
-`AI_DEFAULT_PROVIDER` chooses who answers when the user leaves the picker on *Automatic*. In the app: *Camp → AI companion brain* lists only the configured providers; the choice is stored on the device (no secret). Text-only providers send voice to a voice-capable provider (Gemini or OpenAI) and the chat bubble says which one answered. All providers share the same rate limit and daily budget.
+`AI_DEFAULT_PROVIDER` chooses who answers when the user leaves the picker on *Automatic*. In the app: *Camp → Companion brain* lists only the configured providers; the choice is stored on the device (no secret). Text-only providers send voice to a voice-capable provider (Gemini or OpenAI) and the chat bubble says which one answered. All providers share the same rate limit and daily budget.
 
 Verify each one the same way as §2 step 4, after selecting it in the picker.
 
@@ -48,15 +48,15 @@ Google forbids OAuth inside embedded WebViews and the Even SDK has no “open sy
    - deployed: `https://<your-domain>/api/auth/google/callback`
 4. `.env`: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, and `APP_BASE_URL` (the public base the browser will open, e.g. `http://localhost:5173`).
 5. In Questling: *Camp → Google Calendar → Connect*. Open the shown link in a browser **that can reach the server** (for local testing: the same computer), enter the code, approve. The app links itself within seconds.
-6. Live test (use a test calendar): *Home → Find time* or ask “Find 30 minutes for my slides” → confirm → the sheet shows **Done — verified** with the event read back from Google. Cancel must write nothing.
+6. Live test (use a test calendar): *Home → Find time* or ask “Find 30 minutes for my slides” → confirm → the sheet shows **Done and checked** with the event read back from Google. Cancel must write nothing.
 
 Access is `access_type=online` (~1 h, no refresh token, held only in server memory). Disconnect revokes the token.
 
-## 3b. Task lists — Todoist, Notion, Google Tasks (optional)
+## 3b. Task lists: Todoist, Notion, Google Tasks (optional)
 
 All three use the same `/link` page and link code as Calendar. Tokens stay in server memory (≤ 12 h), no refresh tokens are requested, and the only change Questling can make is *mark a task done* after the user confirms.
 
-**Google Tasks** — reuses the Google OAuth client from §3:
+**Google Tasks** reuses the Google OAuth client from §3:
 1. Same Cloud project → **Library → Google Tasks API → Enable**; on the consent screen add scope `https://www.googleapis.com/auth/tasks`.
 2. No new redirect URI: it shares `/api/auth/google/callback`. Set `GOOGLE_TASKS_ENABLED=false` to hide it.
 
@@ -71,21 +71,21 @@ All three use the same `/link` page and link code as Calendar. Tokens stay in se
 3. `.env`: `NOTION_CLIENT_ID`, `NOTION_CLIENT_SECRET`. API version sent: `2025-09-03` (override with `NOTION_VERSION`).
 4. During consent, share **one task database** that has a title and either a *Done* checkbox or a *Status* property with a “Complete” group.
 
-Live test for each: *Camp → Task lists → Connect* → open the link in a browser, enter the code, approve → tasks appear → *Add* one → finish the quest → the app asks *Tick it off at the source?* → Confirm → the sheet shows **Done — verified**. Cancel must change nothing. Disconnect revokes the token.
+Live test for each: *Camp → Task lists → Connect* → open the link in a browser, enter the code, approve → tasks appear → *Add* one → finish the quest → the app asks *Tick it off at the source?* → Confirm → the sheet shows **Done and checked**. Cancel must change nothing. Disconnect revokes the token.
 
 **Ask my notes (Notion):** share the pages you want Questling to answer from with the same Notion connection (page → ••• → Connections). It reads only shared pages.
 
-## 3c. Mail & chat — Gmail and Slack (optional)
+## 3c. Mail & chat: Gmail and Slack (optional)
 
-Same `/link` page and link code as Calendar; tokens stay in server memory (≤ 12 h), no refresh tokens. The companion gives a heads-up when something **important** arrives (Gmail’s *Important* label, or a Slack message that @mentions you) and helps you answer. Every reply is shown word for word and sent only after you confirm; the server reads the sent message back before it reports **Done — verified**. Outgoing replies are always clean, whatever the 18+ setting.
+Same `/link` page and link code as Calendar; tokens stay in server memory (≤ 12 h), no refresh tokens. The companion gives a heads-up when something **important** arrives (Gmail’s *Important* label, or a Slack message that @mentions you) and helps you answer. Every reply is shown word for word and sent only after you confirm; the server reads the sent message back before it reports **Done and checked**. Outgoing replies are always clean, whatever the 18+ setting.
 
-**Gmail** — reuses the Google OAuth client from §3:
+**Gmail** reuses the Google OAuth client from §3:
 1. Same Cloud project → **Library → Gmail API → Enable**.
 2. Consent screen → add scopes `https://www.googleapis.com/auth/gmail.metadata` and `https://www.googleapis.com/auth/gmail.send`. Keep the app in **Testing** with your account as a test user: `gmail.metadata` is a *restricted* scope, so a public release would need Google verification and a security assessment.
 3. No new redirect URI (shares `/api/auth/google/callback`). Set `GMAIL_ENABLED=false` to hide it.
 4. What Questling sees: sender name, subject and date of unread inbox mail. Never the body, attachments or other recipients. If you untick *send* on the consent screen it still links, read-only.
 
-**Slack** — install as an internal app in your own workspace:
+**Slack**: install as an internal app in your own workspace:
 1. https://api.slack.com/apps → *Create New App* → *From scratch* → pick your workspace.
 2. **OAuth & Permissions → User Token Scopes**: `search:read`, `chat:write`, `users:read` (no bot scopes needed). Redirect URL: `<APP_BASE_URL>/api/auth/slack/callback` (Slack requires HTTPS for non-localhost URLs).
 3. **Basic Information** → copy *Client ID* and *Client Secret* into `.env` as `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`.
@@ -155,9 +155,9 @@ NODE_ENV=production ACCESS_CODES=<code1,code2> SESSION_SECRET=<32+ random chars>
     reverse_proxy 127.0.0.1:8787
   }
   ```
-- `ALLOWED_ORIGINS` — exact origins allowed by CORS (CORS is not authorization; every API call also needs an access token).
-- `ACCESS_CODES` — required in production; judges/testers enter one in *Camp → AI companion brain*. Tokens are HMAC-signed, 12 h.
-- State (rate limits, link codes, Calendar and task-list sessions, budget) is in memory and **cleared on restart** — by design (no database).
+- `ALLOWED_ORIGINS`: exact origins allowed by CORS (CORS is not authorization; every API call also needs an access token).
+- `ACCESS_CODES`: required in production; judges/testers enter one in *Camp → Companion brain*. Tokens are HMAC-signed, 12 h.
+- State (rate limits, link codes, Calendar and task-list sessions, budget) is in memory and **cleared on restart**, by design (no database).
 - Health: `GET /health`.
 
 ### Docker

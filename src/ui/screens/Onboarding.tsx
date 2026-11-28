@@ -40,7 +40,7 @@ export function Onboarding() {
           <PixelText text="QUESTLING" px={5} />
           <h1 style={{ fontSize: 34, marginTop: 14, fontStyle: 'italic', fontWeight: 500 }}>A little companion. A bigger adventure.</h1>
           <p className="muted" style={{ fontSize: 17, margin: '12px 0 0' }}>
-            A character who lives on your glasses, notices what’s due, nags you in its own voice — and actually helps you get it done.
+            A character who lives on your glasses, notices what’s due, nags you in its own voice and actually helps you get it done.
           </p>
           <div className="small faint" style={{ margin: '14px 0 0', lineHeight: 1.7 }}>
             No account · your save stays on this device · works offline
@@ -80,7 +80,7 @@ export function Onboarding() {
               </span>
             </button>
           ))}
-          <p className="tiny faint">Purely cosmetic — every hero can train every skill.</p>
+          <p className="tiny faint">Just for looks. Every hero can train every skill.</p>
           <div className="spacer" />
           <button type="button" className="btn primary block" onClick={() => setStep(2)}>
             Next: pick a companion
@@ -123,7 +123,7 @@ export function Onboarding() {
           <div className="field">
             <label htmlFor="ob-goal">A goal you’re working toward</label>
             <input id="ob-goal" type="text" maxLength={160} value={goal} placeholder="e.g. Finish my portfolio by Friday" onChange={(e) => setGoal(e.target.value)} />
-            <span className="tiny muted">Saved to local memory so your companion can prioritize. You can delete it anytime.</span>
+            <span className="tiny muted">Saved on this device so your companion can prioritize. You can delete it anytime.</span>
           </div>
           <div className="grid2">
             <div className="field">
@@ -145,7 +145,7 @@ export function Onboarding() {
               <input id="ob-qe" type="time" value={quiet.end} onChange={(e) => setQuiet({ ...quiet, end: e.target.value || '08:00' })} />
             </div>
           </div>
-          <p className="tiny faint">Check-ins only happen while Questling is open — never in quiet hours, at most four a day, at least 20 minutes apart.</p>
+          <p className="tiny faint">Check-ins only happen while Questling is open. Never in quiet hours, at most four a day, at least 20 minutes apart.</p>
           <div className="grid2">
             <button type="button" className="btn line" onClick={() => setStep(2)}>
               Back
@@ -166,7 +166,7 @@ export function Onboarding() {
             <input id="ob-q" type="text" maxLength={80} value={questTitle} placeholder="e.g. Drink a glass of water" onChange={(e) => setQuestTitle(e.target.value)} />
           </div>
           <p className="small faint" style={{ margin: '0 0 18px' }}>
-            Google Calendar can wait — connect it later in Camp. Every calendar change asks you first.
+            Google Calendar can wait. Connect it later in Camp. Questling asks before every calendar change.
           </p>
           <button type="button" className="btn primary block" disabled={!questTitle.trim()} onClick={() => void finish(true)}>
             Create quest and begin

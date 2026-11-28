@@ -32,6 +32,7 @@ import type { Capture } from '../shared/messages'
 import type { TriageLabel } from '../shared/ai'
 import { NOTES_QUESTION_MAX, keywords, type DigestChannel, type NoteHit } from '../shared/notes'
 import { demoEvents, demoSave } from '../demo/fixtures'
+import { friendly } from '../shared/friendly'
 
 export type Mode = 'real' | 'demo'
 export interface ChatTurn {
@@ -41,7 +42,6 @@ export interface ChatTurn {
   text?: string
   at: number
   source?: 'ai' | 'local' | 'notice'
-  /** which server provider answered (ai turns only) */
   provider?: AiProviderId
   emotion?: Emotion
 }
@@ -74,23 +74,18 @@ export interface Snapshot {
   calendar: { status: CalendarStatus; events: CalendarEvent[]; fetchedAt: number | null; freeSlots: Array<{ start: number; end: number }>; error: string | null; label: string }
   tasks: Record<TaskProviderId, TaskView>
   inbox: Record<MessageProviderId, InboxView>
-  /** the message the reply sheet / glasses message screen is about */
   replyTarget: { provider: MessageProviderId; id: string } | null
-  /** “Plan my day” (local, deterministic) and whether the phone sheet shows it */
   plan: DayPlan | null
   planOpen: boolean
   notesAsk: boolean
   focus: FocusSession | null
   brief: Brief | null
-  /** AI reply suggestions and summaries/translations per message (key = provider:id) */
   replySuggestions: Record<string, string[]>
   messageNotes: Record<string, { kind: 'summary' | 'translation'; line: Line }>
   triage: Record<string, TriageLabel>
   captures: Array<Capture & { provider: MessageProviderId }>
-  /** which assistant task is running (for spinners) */
   assisting: string | null
   aiReady: boolean
-  /** Ask my notes (Notion) and the Telegram channel digest */
   notes: { ready: boolean; questions: string[] }
   digestReady: boolean
   pendingMemory: Array<{ id: string; kind: MemoryEntry['kind']; text: string }>
@@ -105,7 +100,6 @@ export interface TaskView {
   label: string
   configured: boolean
   status: TaskLinkState
-  /** open tasks; questId is set when the task is already in the journal */
   tasks: Array<ExternalTask & { questId: string | null }>
   sources: TaskSource[]
   selected: string | null
@@ -142,10 +136,8 @@ export interface FocusSession {
   startedAt: number
   endsAt: number
   minutes: number
-  /** the “time's up” heads-up was shown */
   ended: boolean
 }
-/** A short assistant answer shown full-width on the glasses and as a sheet on the phone. */
 export interface Brief {
   kind: 'catch_up' | 'recap' | 'prep' | 'notes' | 'digest'
   title: string
@@ -154,7 +146,6 @@ export interface Brief {
   actions: Array<{ label: string; intent: Intent }>
   at: number
 }
-/** shortens at a word boundary with an ellipsis */
 const shortText = (t: string, n: number) => (t.length <= n ? t : `${t.slice(0, n).replace(/\s+\S*$/, '')}…`)
 export const msgKey = (p: MessageProviderId, id: string) => `${p}:${id}`
 
@@ -172,10 +163,6 @@ const INBOX_REFRESH_MS = 5 * 60_000
 
 const emptyTaskData = (p: TaskProviderId): TaskData => ({ tasks: [], sources: [], selected: null, label: TASK_PROVIDER_LABELS[p], fetchedAt: null, error: null, busy: false })
 
-/**
- * Engine bookkeeping is computed from a snapshot; other writes (a dismissal, a delivery) may have been
- * queued since. Apply just the snapshot→result changes onto the current reminders.
- */
 export function applyReminderDiff(current: SaveV1['reminders'], before: SaveV1['reminders'], after: SaveV1['reminders']): SaveV1['reminders'] {
   const records = { ...current.records }
   for (const [k, v] of Object.entries(after.records)) if (JSON.stringify(before.records[k]) !== JSON.stringify(v)) records[k] = v
@@ -227,6 +214,7 @@ export class App {
   private replyTarget: { provider: MessageProviderId; id: string } | null = null
   private plan: DayPlan | null = null
   private planOpen = false
+  private lifecycleCount = 0
   private notesAsk = false
   private focus: FocusSession | null = null
   private brief: Brief | null = null
@@ -238,11 +226,8 @@ export class App {
   private ackCaptures: Record<string, string[]> = {}
   private assisting: string | null = null
   private lastAssist: { line: Line; source: 'ai' | 'local' } | null = null
-  /** reminder records written this session; overlaid on the save so a queued write can never cause a repeat */
   private sessionRecords: SaveV1['reminders']['records'] = {}
-  /** provider:taskId pairs ticked off this session (verified) */
   private syncedTasks = new Set<string>()
-  /** a quest that came from a task list was just completed by the user: offer write-back */
   private pendingTaskSync: { provider: TaskProviderId; taskId: string; title: string; questId: string } | null = null
   private liveCalendar: LiveCalendar | null = null
   private calEvents: CalendarEvent[] = []
@@ -259,10 +244,10 @@ export class App {
   private lastActivePersist = 0
   private lastListLogged = ''
   private lastScreenLogged = ''
+  private lastConnLogged = ''
   ready = false
   private openedCheckIn = false
 
-  // ------------------------------------------------------------------ lifecycle
   async boot(device: Device, opts: { forceDemo?: boolean; resetDemo?: boolean; demoNotes?: boolean } = {}) {
     this.device = device
     this.adultRepo = new AdultSettingsRepository(device.kv)
@@ -271,7 +256,6 @@ export class App {
     if (opts.resetDemo) await new SaveRepository(device.kv, DEMO_SAVE_KEY).clear()
     this.adult = await this.adultRepo.load()
     await this.loadSave()
-    // demo only (?notes=demo, used by the simulator walkthrough): start with the synthetic Notion pages linked
     if (this.mode === 'demo' && opts.demoNotes) await this.taskServices.notion.beginLink()
     this.unsubs.push(device.onInput((i) => this.onGlassesInput(i)))
     this.unsubs.push(device.onLifecycle((l) => this.onLifecycle(l)))
@@ -280,7 +264,6 @@ export class App {
     this.screen = this.store.state.preferences.onboarded ? { name: 'home' } : { name: 'setup' }
     this.emit()
     void this.refreshServer()
-    // calendar first (bounded), so the opening check-in can prioritize an imminent meeting
     await Promise.race([this.refreshCalendar(), new Promise((r) => setTimeout(r, 2500))])
     this.runEngine('app_opened')
     this.tickTimer = setInterval(() => this.tick(), TICK_MS)
@@ -330,7 +313,6 @@ export class App {
       }
       this.inboxServices[p] = svc
       this.inboxData[p] = emptyInboxData(p)
-      // demo: the synthetic inboxes start linked so the whole assistant is visible at once (nothing is sent)
       if (this.mode === 'demo') void svc.beginLink()
     }
     this.replyTarget = null
@@ -427,7 +409,7 @@ export class App {
   }
 
   private calendarLabel() {
-    return this.mode === 'demo' ? 'Demo calendar (synthetic)' : 'Google Calendar · primary'
+    return this.mode === 'demo' ? 'Demo calendar' : 'Google Calendar · primary'
   }
 
   private calendarConnected() {
@@ -441,7 +423,6 @@ export class App {
     return freeSlots(this.calEvents, { start: now + 5 * 60_000, end: addLocalDays(startOfLocalDay(now, this.tz), 1, this.tz) }, 20, this.tz, this.store.state.preferences.activeHours).slice(0, 6)
   }
 
-  // ------------------------------------------------------------------ glasses
   private renderGlasses() {
     if (!this.device || !this.store) return
     const policy = this.policy
@@ -480,16 +461,21 @@ export class App {
       assetBase: './assets/',
     })
     this.built = built
+    const conn = `calendar=${this.calendarConnected() ? 'on' : 'off'} inbox=${this.inboxConnected() ? 'on' : 'off'}`
+    if (conn !== this.lastConnLogged) {
+      this.lastConnLogged = conn
+      console.log(`[questling/state] ${conn}`)
+    }
     if (built.page.screen !== this.lastScreenLogged) {
       this.lastScreenLogged = built.page.screen
       console.log(`[questling/screen] ${built.page.screen}`)
     }
-    // demo only (synthetic data): expose the selectable items so the simulator walkthrough can pick by label
     const cap = built.page.lists.find((l) => l.capture)
     const listSig = cap ? `${built.page.screen}|${cap.items.join('|')}` : ''
-    if (this.mode === 'demo' && listSig !== this.lastListLogged) {
+    if (listSig !== this.lastListLogged) {
       this.lastListLogged = listSig
-      if (cap) console.log(`[questling/list] ${JSON.stringify({ screen: built.page.screen, items: cap.items })}`)
+      if (cap && this.mode === 'demo') console.log(`[questling/list] ${JSON.stringify({ screen: built.page.screen, items: cap.items })}`)
+      if (cap) console.log(`[questling/menu] ${JSON.stringify({ screen: built.page.screen, items: built.items.map(intentKind) })}`)
     }
     this.device.render(built.page)
   }
@@ -525,8 +511,14 @@ export class App {
       case 'back':
         if (this.screen.name === 'companion' && this.notice) this.closeNotice(null)
         return this.back()
-      case 'exit':
-        return this.device.requestExit()
+      case 'exit': {
+        const at = this.lifecycleCount
+        await this.device.requestExit()
+        setTimeout(() => {
+          if (this.lifecycleCount === at && this.device) this.renderGlasses()
+        }, 4000)
+        return
+      }
       case 'notice':
         return this.noticeAction(intent.action)
       case 'quest':
@@ -593,8 +585,8 @@ export class App {
     }
   }
 
-  // ------------------------------------------------------------------ lifecycle / engine
   private onLifecycle(l: Lifecycle) {
+    if (l === 'background' || l === 'exit') this.lifecycleCount++
     if (l === 'background' || l === 'exit') {
       void this.cancelVoice()
       void this.store.mutate((s) => ({ ...s, reminders: { ...s.reminders, lastActiveAt: this.now() } }))
@@ -614,7 +606,7 @@ export class App {
       void this.store.mutate((s) => ({ ...s, reminders: { ...s.reminders, lastActiveAt: now } }))
     }
     if (this.proposal?.status === 'pending' && now > this.proposal.expiresAt) {
-      this.proposal = { ...this.proposal, status: 'expired', resultLines: ['Proposal expired — nothing was changed.'] }
+      this.proposal = { ...this.proposal, status: 'expired', resultLines: ['This expired. Nothing was changed.'] }
     }
     if (this.calendarConnected() && (this.calFetchedAt === null || now - this.calFetchedAt > CAL_REFRESH_MS)) void this.refreshCalendar()
     for (const p of MESSAGE_PROVIDER_IDS) {
@@ -624,14 +616,12 @@ export class App {
     this.runEngine('tick')
   }
 
-  /** busy = recording or an exact action confirmation is on screen: never interrupt. */
   private busy() {
     return this.voice.state === 'listening' || this.voice.state === 'processing' || (this.proposal?.status === 'pending') || this.screen.name === 'setup' || !this.store.state.preferences.onboarded
   }
 
   runEngine(trigger: Trigger) {
     if (!this.store) return
-    // nothing speaks up before the opening check-in (which waits for the calendar so a meeting wins)
     if (trigger === 'app_opened') this.openedCheckIn = true
     else if (!this.openedCheckIn) return
     if (this.focus && !this.focus.ended && this.now() >= this.focus.endsAt) return this.focusEnded()
@@ -660,16 +650,14 @@ export class App {
     if (out.notice.type === 'DAY_STARTED' && next) notice.actions = [{ id: 'plan_day', label: 'Plan my day' }, { id: 'open_quest', label: 'Open next quest', questId: next.id }, ...notice.actions.filter((a) => a.id !== 'open_quest' && a.id !== 'plan_day')]
     const delivered = { ...recordDelivery(out.reminders, out.notice!, now, this.tz), lastActiveAt: now }
     this.sessionRecords[out.notice.key] = delivered.records[out.notice.key]!
-    // apply only what this evaluation changed, on top of whatever was queued meanwhile (no lost updates)
     void this.store.mutate((s) => ({ ...s, reminders: applyReminderDiff(s.reminders, save.reminders, delivered) }))
     this.showNotice(notice)
     if (out.notice.type === 'DAY_STARTED' || out.notice.type === 'USER_RETURNED') void this.enrichBriefing(notice.id)
   }
 
-  /** The morning / welcome-back heads-up is rewritten by the AI from your actual day when a provider is configured. */
   private async enrichBriefing(noticeId: string) {
     if (!this.aiReady()) return
-    const resp = await this.askAssistant({ mode: 'chat', message: 'Brief me: one or two short sentences about my day — the first thing to do, the next meeting, and who is waiting.' }, { quiet: true })
+    const resp = await this.askAssistant({ mode: 'chat', message: 'Brief me: the first thing to do today, my next meeting and who is waiting, in one or two short sentences.' }, { quiet: true })
     if (!resp || this.notice?.id !== noticeId || !resp.dialogue.trim()) return
     const policy = this.policy
     const strong = classifyText(resp.dialogue) === 'strong'
@@ -682,7 +670,6 @@ export class App {
   private showNotice(n: Notice) {
     this.notice = n
     this.lastNotices = [{ id: n.id, line: n.line, companionId: n.companionId, at: n.createdAt, kind: n.kind }, ...this.lastNotices].slice(0, 20)
-    // Never cover an action in progress (quest detail, confirmation, voice); the notice waits on Home (★ item).
     const interruptible = ['home', 'journal', 'character', 'calendar'].includes(this.screen.name)
     if (interruptible || n.solicited) {
       if (this.screen.name !== 'companion' && this.screen.name !== 'confirm' && this.screen.name !== 'voice') this.nav({ name: 'companion' })
@@ -808,13 +795,10 @@ export class App {
     }
   }
 
-
-  // ------------------------------------------------------------------ assistant features
   private aiReady() {
     return this.server.reachable && this.server.ai.configured
   }
 
-  /** Training: each step's XP once, recorded in the save (never in the quest ledger). */
   async markTraining(step: TrainingStepId) {
     const save = this.store?.state
     if (!save || !save.preferences.onboarded || save.training.done.some((t) => t.step === step) || !trainingStep(step)) return
@@ -832,7 +816,6 @@ export class App {
     return { text, tier: 'clean', cleanText: text, revision: this.policy.revision, origin }
   }
 
-  /** Shows a brief on the glasses (full-width) and as a sheet on the phone. */
   private showBrief(b: Omit<Brief, 'at'>, from: 'phone' | 'glasses') {
     this.brief = { ...b, at: this.now() }
     if (from === 'glasses' || this.screen.name === 'home') {
@@ -840,7 +823,6 @@ export class App {
     }
     this.emit()
   }
-  /** phone: the “Ask my notes” sheet */
   openNotesAsk() {
     if (!this.notesReady()) return this.toast('Connect Notion in Camp → Task lists to ask your notes.', 'info')
     this.notesAsk = true
@@ -856,7 +838,6 @@ export class App {
     else this.emit()
   }
 
-  /** Ask the AI for a short answer; null when AI is off or fails (the caller shows the local version). */
   private async aiText(message: string, task: string, docs: AiContext['documents'] = []): Promise<{ line: Line; source: 'ai' } | null> {
     if (!this.aiReady()) return null
     this.assisting = task
@@ -871,12 +852,9 @@ export class App {
     }
   }
 
-  // ------------------------------------------------------------------ Ask my notes (Notion) · channel digest (Telegram)
-
   notesReady(): boolean {
     return !!this.taskServices.notion?.connected() && !!this.taskServices.notion.searchNotes
   }
-  /** Tap-only questions for the glasses: the next meeting, the top quests, and a general one. */
   noteQuestions(): string[] {
     const out: string[] = []
     const ev = this.nextEvent()
@@ -891,7 +869,6 @@ export class App {
     return { ready, questions: ready ? this.noteQuestions() : [] }
   }
 
-  /** Answers a question from the user's Notion pages: AI when available (only from the excerpts), the best excerpt otherwise. */
   async askNotes(question: string, from: 'phone' | 'glasses' = 'phone') {
     const q = question.trim().slice(0, NOTES_QUESTION_MAX)
     const svc = this.taskServices.notion
@@ -905,7 +882,7 @@ export class App {
     } catch (e) {
       this.assisting = null
       const code = e instanceof ApiError ? e.code : 'offline'
-      return this.toast(code === 'tasks_session_expired' ? 'Notion connection expired — reconnect it in Camp.' : `Couldn’t read your notes (${code.replace(/_/g, ' ')}).`, 'warn')
+      return this.toast(code === 'tasks_session_expired' ? 'Notion signed you out. Connect it again in Camp.' : `Couldn’t read your notes: ${friendly(code)}.`, 'warn')
     }
     const topic = q.replace(/^notes (about|on|for) /i, '')
     const title = `Notes · ${topic.length > 40 ? `${topic.slice(0, 39)}…` : topic}`
@@ -930,7 +907,6 @@ export class App {
     return !!this.inboxServices.telegram?.connected() && !!this.inboxServices.telegram.digest
   }
 
-  /** A short digest of the Telegram channels and groups your bot can read. */
   async channelDigest(from: 'phone' | 'glasses' = 'phone') {
     const svc = this.inboxServices.telegram
     if (!svc?.connected() || !svc.digest) return this.toast('Connect Telegram in Camp → Mail & chat for a channel digest.', 'info')
@@ -942,7 +918,7 @@ export class App {
     } catch (e) {
       this.assisting = null
       const code = e instanceof ApiError ? e.code : 'offline'
-      return this.toast(`Couldn’t read your channels (${code.replace(/_/g, ' ')}).`, 'warn')
+      return this.toast(`Couldn’t read your channels: ${friendly(code)}.`, 'warn')
     }
     const actions: Brief['actions'] = []
     if (this.inboxConnected()) actions.push({ label: 'Open inbox', intent: { type: 'nav', screen: { name: 'inbox' } } })
@@ -980,17 +956,15 @@ export class App {
       .join('\n')
   }
 
-  /** “Catch me up”: who needs you, what's next, what slipped — AI when available, local facts otherwise. */
   async catchUp(from: 'phone' | 'glasses' = 'phone') {
     void this.markTraining('catchup')
-    const ai = await this.aiText('Catch me up: who needs me, what is next and what slipped — at most three short lines.', 'catch_up')
+    const ai = await this.aiText('Catch me up: who needs me, what is next and what slipped, in three short lines at most.', 'catch_up')
     const actions: Brief['actions'] = [{ label: 'Plan my day', intent: { type: 'plan_day' } }]
     if (this.inboxConnected()) actions.push({ label: 'Open inbox', intent: { type: 'nav', screen: { name: 'inbox' } } })
     if (this.digestReady()) actions.push({ label: 'Channel digest', intent: { type: 'digest' } })
     this.showBrief({ kind: 'catch_up', title: 'Catch me up', line: ai?.line ?? this.cleanLine(this.localCatchUp(), 'local'), origin: ai ? 'ai' : 'local', actions }, from)
   }
 
-  /** End-of-day recap; with AI it may also propose tomorrow's quests (confirm-first). */
   async recapDay(from: 'phone' | 'glasses' = 'phone') {
     const save = this.store.state
     const now = this.now()
@@ -1002,7 +976,7 @@ export class App {
     await this.store.mutate((x) => ({ ...x, reminders: { ...x.reminders, lastReviewDay: today } }))
     const ai = await this.aiText('Recap my day in two short lines (done, slipped). If it helps, propose up to three create_local_quest actions for tomorrow.', 'recap')
     const local = [
-      done.length ? `Done today: ${done.slice(0, 3).map((q) => q.title).join(', ')}${done.length > 3 ? ` +${done.length - 3}` : ''} (+${xp} XP).` : 'Nothing finished today — tomorrow is a fresh page.',
+      done.length ? `Done today: ${done.slice(0, 3).map((q) => q.title).join(', ')}${done.length > 3 ? ` +${done.length - 3}` : ''} (+${xp} XP).` : 'Nothing finished today. Tomorrow is a fresh page.',
       slipped.length ? `Slipped: ${slipped.slice(0, 2).map((q) => q.title).join(', ')}.` : 'Nothing slipped.',
       open[0] ? `Tomorrow, start with “${open[0].title}”.` : 'Your journal is clear.',
     ].join('\n')
@@ -1017,7 +991,6 @@ export class App {
     })
   }
 
-  /** Ten minutes before a meeting: what it is, who's involved, related quests, one tip. */
   async meetingPrep(eventId: string, from: 'phone' | 'glasses' = 'phone') {
     const ev = this.calEvents.find((e) => e.id === eventId) ?? this.nextEvent()
     if (!ev) return this.toast('No upcoming meeting found', 'info')
@@ -1035,7 +1008,7 @@ export class App {
       .filter(Boolean)
       .join('\n')
     const ref = Object.entries(this.lastRefsFor()).find(([, id]) => id === ev.id)?.[0]
-    const ai = await this.aiText(`Prep me for ${ref ?? 'my next meeting'}: what it is, related quests or messages, and one thing to raise — three short lines.`, 'prep')
+    const ai = await this.aiText(`Prep me for ${ref ?? 'my next meeting'}: what it is, related quests or messages, and one thing to raise, in three short lines.`, 'prep')
     const actions: Brief['actions'] = []
     if (person?.canReply) actions.push({ label: 'Running late', intent: { type: 'running_late', eventId: ev.id } })
     if (this.notesReady()) actions.push({ label: 'Notes for this', intent: { type: 'ask_notes', question: `Notes about ${ev.title.replace(/\s*\(demo\)\s*$/i, '')}` } })
@@ -1047,17 +1020,15 @@ export class App {
     return Object.fromEntries(Object.entries(refs.events).map(([k, e]) => [k, e.id]))
   }
 
-  /** One tap: tell someone from the meeting you're late (exact text, confirm-first). */
   runningLate(eventId: string) {
     const ev = this.calEvents.find((e) => e.id === eventId)
     if (!ev) return this.toast('That meeting is no longer on your calendar', 'info')
     const person = this.personFor(ev.title)
-    if (!person || !person.canReply) return this.toast(`No chat with someone from “${ev.title}” — tell them yourself.`, 'info')
+    if (!person || !person.canReply) return this.toast(`No chat found for “${ev.title}”. Let them know yourself.`, 'info')
     this.replyTarget = { provider: person.provider, id: person.id }
-    this.proposeReply(person.provider, person.id, `Running about 5 minutes late for “${ev.title}” — sorry!`)
+    this.proposeReply(person.provider, person.id, `Running about 5 minutes late for “${ev.title}”, sorry!`)
   }
 
-  /** Turn any message into a quest (exact confirmation): “Reply to Sam: …”, “Review: …”. */
   messageToQuest(p: MessageProviderId, id: string) {
     const m = this.findMessage(p, id)
     if (!m) return
@@ -1075,7 +1046,6 @@ export class App {
     this.propose(prop)
   }
 
-  /** GitHub: mark a notification read — confirm-first, verified by reading it back. */
   markRead(p: MessageProviderId, id: string) {
     const m = this.findMessage(p, id)
     if (!m || !this.inboxServices[p]?.markRead) return
@@ -1095,7 +1065,6 @@ export class App {
     })
   }
 
-  // ------------------------------------------------------------------ focus sessions
   async startFocus(questId?: string | null, minutes?: number) {
     const now = this.now()
     const q = (questId ? this.store.state.quests.find((x) => x.id === questId) : null) ?? prioritizedQuests(this.store.state, now)[0]
@@ -1133,22 +1102,19 @@ export class App {
     const save = this.store.state
     const n = infoNotice(save.companion.id, 'focus_done', { quest: f.title }, this.policy, this.now())
     if (this.notice && !this.notice.solicited) this.closeNotice(null)
-    this.showNotice({ ...n, solicited: true, actions: [{ id: 'focus_complete', label: '★ Done — complete it', questId: f.questId }, { id: 'focus_extend', label: '+10 minutes', minutes: 10 }, { id: 'focus_stop', label: 'Stop focus' }] })
+    this.showNotice({ ...n, solicited: true, actions: [{ id: 'focus_complete', label: '★ Done, complete it', questId: f.questId }, { id: 'focus_extend', label: '+10 minutes', minutes: 10 }, { id: 'focus_stop', label: 'Stop focus' }] })
   }
 
-  // ------------------------------------------------------------------ message help, suggestions, triage
-  /** Summarize or translate the message in focus (AI only; Slack/Telegram — Gmail has no body). */
   async messageHelp(p: MessageProviderId, id: string, kind: 'summary' | 'translation') {
     const m = this.findMessage(p, id)
     if (!m) return
-    if (!this.aiReady()) return this.toast('Summaries and translations need an AI provider (Camp → AI companion brain)', 'info')
+    if (!this.aiReady()) return this.toast('Summaries and translations need the AI. Turn it on in Camp.', 'info')
     this.replyTarget = { provider: p, id }
     const ai = await this.aiText(kind === 'summary' ? 'Summarize the message in focus (replyingTo) in two short lines.' : 'Translate the message in focus (replyingTo) into English. Only the translation.', kind)
     if (ai) this.messageNotes = { ...this.messageNotes, [msgKey(p, id)]: { kind, line: ai.line } }
     this.emit()
   }
 
-  /** Three short replies written for this message (AI); the fixed quick replies stay underneath. */
   async suggestReplies(p: MessageProviderId, id: string) {
     const key = msgKey(p, id)
     if (!this.aiReady() || this.replySuggestions[key] || this.assisting === `suggest:${key}`) return
@@ -1169,7 +1135,6 @@ export class App {
     }
   }
 
-  /** Local triage: Important mail, Slack mentions and Telegram messages need you; other mail is FYI. */
   triageLabel(m: InboxItem): TriageLabel {
     const ai = this.triageAi[msgKey(m.provider, m.id)]
     if (ai) return ai
@@ -1181,7 +1146,6 @@ export class App {
     for (const m of this.allInbox()) out[msgKey(m.provider, m.id)] = this.triageLabel(m)
     return out
   }
-  /** Inbox order: needs you → can wait → FYI, newest first within each. */
   sortedInbox(): InboxItem[] {
     const rank: Record<TriageLabel, number> = { reply: 0, later: 1, fyi: 2 }
     return [...this.allInbox()].sort((a, b) => rank[this.triageLabel(a)] - rank[this.triageLabel(b)] || b.at - a.at)
@@ -1204,11 +1168,9 @@ export class App {
     this.emit()
   }
 
-  // ------------------------------------------------------------------ Telegram capture (“/quest …” to your own bot)
   private allCaptures(): Array<Capture & { provider: MessageProviderId }> {
     return MESSAGE_PROVIDER_IDS.flatMap((p) => (this.inboxData[p]?.captures ?? []).filter((c) => !(this.ackCaptures[p] ?? []).includes(c.id)).map((c) => ({ ...c, provider: p })))
   }
-  /** Offer a captured note as a quest (exact confirmation); acknowledged to the bot buffer once added. */
   addCapture(p: MessageProviderId, id: string) {
     const c = this.inboxData[p]?.captures?.find((x) => x.id === id)
     if (!c) return
@@ -1232,8 +1194,6 @@ export class App {
   }
   private pendingCapture: { provider: MessageProviderId; id: string } | null = null
 
-  // ------------------------------------------------------------------ plan my day
-  /** Local, deterministic plan from quests, calendar and inbox. Shown on the phone sheet and the glasses plan screen. */
   async planDay(from: 'phone' | 'glasses' = 'phone') {
     if (this.calendarConnected() && (this.calFetchedAt === null || this.now() - this.calFetchedAt > 10 * 60_000)) await this.refreshCalendar()
     this.plan = planDay({ save: this.store.state, now: this.now(), tz: this.tz, events: this.calEvents, calendarConnected: this.calendarConnected(), inbox: this.allInbox() })
@@ -1251,7 +1211,6 @@ export class App {
     else this.emit()
   }
 
-  /** Book the plan's focus blocks: one exact confirmation, each block created and verified. */
   bookPlan() {
     const p = this.plan
     if (!p) return
@@ -1260,7 +1219,6 @@ export class App {
     this.propose(calendarBlocksProposal(p.blocks.map((b) => ({ title: `Quest: ${b.title}`, start: b.start, end: b.end, questId: b.questId })), this.proposalCtx('user')))
   }
 
-  /** Ask the AI companion to refine the local plan (only offered when an AI provider is configured). */
   async refinePlan() {
     if (!this.plan) await this.planDay()
     this.planOpen = false
@@ -1269,7 +1227,6 @@ export class App {
     await this.askAssistant({ mode: 'chat', message: planPrompt(this.plan!, this.tz) })
   }
 
-  /** Local, deterministic split: a 10-minute first step (works offline; labelled local). */
   private async splitQuest(questId: string) {
     const q = this.store.state.quests.find((x) => x.id === questId)
     if (!q) return
@@ -1298,9 +1255,7 @@ export class App {
     this.toast('Reminders back on', 'good')
   }
 
-  // ------------------------------------------------------------------ game
   async questCommand(cmd: GameCommand) {
-    // leave the detail screen first so the celebration's "back" returns to the list, not a finished quest
     if ((cmd.type === 'quest/complete' || cmd.type === 'quest/postpone' || cmd.type === 'quest/archive') && this.screen.name === 'quest' && this.screen.questId === cmd.id) {
       this.screen = this.stack.pop() ?? { name: 'home' }
     }
@@ -1310,13 +1265,12 @@ export class App {
       if (this.focus?.questId === cmd.id) this.focus = null
       void this.markTraining('complete')
     }
-    if (r.error) this.toast(`Couldn’t do that (${r.error.replace(/_/g, ' ')})`, 'warn')
-    else if (r.duplicate) this.toast('Already done — no double rewards', 'info')
-    else if (!r.persisted) this.toast('Saved in memory only — retrying storage…', 'warn')
+    if (r.error) this.toast(`Couldn’t do that: ${friendly(r.error)}`, 'warn')
+    else if (r.duplicate) this.toast('Already done. No double rewards.', 'info')
+    else if (!r.persisted) this.toast('Not saved yet. Trying again…', 'warn')
     const sync = this.pendingTaskSync as { questId: string } | null
     this.pendingTaskSync = null
     if (sync && !r.error && !r.duplicate) {
-      // the user finished a quest that came from Todoist/Notion/Google Tasks: offer to tick it off there (confirm-first)
       if (this.taskSyncFor(sync.questId)) this.proposeTaskComplete(sync.questId, 'user')
       else {
         const q = this.store.state.quests.find((x) => x.id === sync.questId)
@@ -1351,7 +1305,6 @@ export class App {
     }
   }
 
-  // ------------------------------------------------------------------ proposals
   private proposalCtx(source: Proposal['source']) {
     return { now: this.now(), tz: this.tz, revision: this.store.state.revision, events: this.calEvents, calendarLabel: this.calendarLabel(), source }
   }
@@ -1359,7 +1312,7 @@ export class App {
   private propose(p: Proposal | string | null) {
     if (!p) return
     if (typeof p === 'string') {
-      this.toast(`Can’t propose that: ${p.replace(/_/g, ' ')}`, 'warn')
+      this.toast(`Can’t do that: ${friendly(p)}`, 'warn')
       return
     }
     if (this.proposal?.status === 'pending') this.proposal = { ...this.proposal, status: 'cancelled' }
@@ -1376,7 +1329,7 @@ export class App {
     if (!p || p.id !== id) return
     const stale = staleReason(p, this.store.state, this.now())
     if (stale) {
-      this.proposal = { ...p, status: stale === 'expired' ? 'expired' : 'failed', resultLines: [`Not executed: ${stale.replace(/_/g, ' ')}. Nothing changed.`] }
+      this.proposal = { ...p, status: stale === 'expired' ? 'expired' : 'failed', resultLines: [`Not done: ${friendly(stale)}. Nothing changed.`] }
       return this.emit()
     }
     this.proposal = { ...p, status: 'executing' }
@@ -1388,7 +1341,7 @@ export class App {
       this.pushCompanionTurn(done.line, 'local', done.emotion)
     } catch (e) {
       const code = e instanceof ApiError ? e.code : (e as Error).message
-      this.proposal = { ...p, status: 'failed', resultLines: [`Failed: ${code.replace(/_/g, ' ')}.`, p.external ? 'Provider did not confirm the change — nothing is assumed written.' : 'Nothing was changed.'] }
+      this.proposal = { ...p, status: 'failed', resultLines: [`That didn’t work: ${friendly(code)}.`, p.external ? 'It could not be confirmed, so treat it as not done.' : 'Nothing was changed.'] }
     }
     this.emit()
   }
@@ -1400,7 +1353,7 @@ export class App {
     this.pendingCapture = null
     const c = pickLine(this.store.state.companion.id, 'cancelled', {}, this.policy, { seed: id })
     this.pushCompanionTurn(c.line, 'local', c.emotion)
-    this.toast('Cancelled — nothing changed')
+    this.toast('Cancelled. Nothing changed.')
     this.proposal = null
     this.back()
   }
@@ -1413,7 +1366,6 @@ export class App {
     }
   }
 
-  /** Trusted executor. Returns verified result lines. */
   private async execute(p: Proposal): Promise<string[]> {
     const now = this.now()
     const prm = p.params
@@ -1426,7 +1378,6 @@ export class App {
           ids.push(r.save.quests[r.save.quests.length - 1]!.id)
         }
         if (this.pendingCapture) {
-          // the note came from the user's Telegram bot: it's handled now, so the bot buffer can forget it
           const c = this.pendingCapture
           this.pendingCapture = null
           this.dismissCapture(c.provider, c.id)
@@ -1446,7 +1397,7 @@ export class App {
       case 'complete_quest': {
         const r = await this.store.dispatch({ type: 'quest/complete', id: prm.questId, method: 'confirmed' }, now, this.tz)
         if (r.error) throw new Error(r.error)
-        return r.duplicate ? ['Already completed — no extra reward.'] : ['Quest completed.']
+        return r.duplicate ? ['Already completed. No extra reward.'] : ['Quest completed.']
       }
       case 'postpone_quest': {
         const r = await this.store.dispatch({ type: 'quest/postpone', id: prm.questId, deadline: prm.deadline }, now, this.tz)
@@ -1462,9 +1413,9 @@ export class App {
         const r = await this.calendar.createEvent({ proposalId: p.id, title: prm.title, start: prm.start, end: prm.end, timeZone: prm.timeZone })
         await this.refreshCalendar(true)
         return [
-          `${r.reconciled ? 'Already on your calendar (reconciled)' : 'Created and verified'}${this.mode === 'demo' ? ' in the DEMO calendar' : ' in Google Calendar'}:`,
+          `${r.reconciled ? 'Already on your calendar' : 'Created and verified'}${this.mode === 'demo' ? ' in the DEMO calendar' : ' in Google Calendar'}:`,
           `“${r.event.title}”`,
-          `${formatDateTime(r.event.start, this.tz)}–${formatTime(r.event.end, this.tz)}`,
+          `${formatDateTime(r.event.start, this.tz)} to ${formatTime(r.event.end, this.tz)}`,
         ]
       }
       case 'calendar_create_many': {
@@ -1474,12 +1425,11 @@ export class App {
         let firstError: unknown = null
         for (const [i, b] of prm.blocks.entries()) {
           try {
-            // one deterministic id per block: a retry reconciles instead of duplicating
             const r = await this.calendar.createEvent({ proposalId: `${p.id}b${i}`, title: b.title, start: b.start, end: b.end, timeZone: prm.timeZone })
-            ok.push(`“${r.event.title}” ${formatDateTime(r.event.start, this.tz)}–${formatTime(r.event.end, this.tz)}${r.reconciled ? ' (already there)' : ''}`)
+            ok.push(`“${r.event.title}” ${formatDateTime(r.event.start, this.tz)} to ${formatTime(r.event.end, this.tz)}${r.reconciled ? ' (already there)' : ''}`)
           } catch (e) {
             firstError ??= e
-            failed.push(`Not created: “${b.title}” (${e instanceof ApiError ? e.code.replace(/_/g, ' ') : 'error'})`)
+            failed.push(`Not created: “${b.title}” (${friendly(e instanceof ApiError ? e.code : null)})`)
           }
         }
         await this.refreshCalendar(true)
@@ -1492,7 +1442,7 @@ export class App {
         const r = await svc.markRead({ proposalId: p.id, messageId: prm.messageId })
         void this.refreshInbox(prm.provider)
         if (this.screen.name === 'message') this.screen = this.stack.pop() ?? { name: 'home' }
-        return [`${r.reconciled ? 'Already read (reconciled)' : 'Marked read and verified'}${this.mode === 'demo' ? ' (DEMO GitHub — nothing left this device)' : ' on GitHub'}:`, `“${prm.title}”`]
+        return [`${r.reconciled ? 'Already read' : 'Marked read and verified'}${this.mode === 'demo' ? ' (demo GitHub, nothing left this device)' : ' on GitHub'}:`, `“${prm.title}”`]
       }
       case 'message_reply': {
         const svc = this.inboxServices[prm.provider]
@@ -1501,8 +1451,8 @@ export class App {
         this.replyTarget = null
         void this.markTraining('reply')
         void this.refreshInbox(prm.provider)
-        const where = this.mode === 'demo' ? ` (DEMO ${MESSAGE_PROVIDER_LABELS[prm.provider]} — nothing left this device)` : ` from your ${MESSAGE_PROVIDER_LABELS[prm.provider]}`
-        return [`${r.reconciled ? 'Already sent (reconciled)' : 'Sent and verified'}${where}:`, prm.provider === 'gmail' ? `To ${r.to} · Re: ${prm.about}` : prm.provider === 'telegram' ? `Reply to ${prm.to} in Telegram` : `Thread reply to ${prm.to}`, `“${prm.body.length > 120 ? `${prm.body.slice(0, 119)}…` : prm.body}”`]
+        const where = this.mode === 'demo' ? ` (demo ${MESSAGE_PROVIDER_LABELS[prm.provider]}, nothing left this device)` : ` from your ${MESSAGE_PROVIDER_LABELS[prm.provider]}`
+        return [`${r.reconciled ? 'Already sent' : 'Sent and verified'}${where}:`, prm.provider === 'gmail' ? `To ${r.to} · Re: ${prm.about}` : prm.provider === 'telegram' ? `Reply to ${prm.to} in Telegram` : `Thread reply to ${prm.to}`, `“${prm.body.length > 120 ? `${prm.body.slice(0, 119)}…` : prm.body}”`]
       }
       case 'task_complete': {
         const svc = this.taskServices[prm.provider]
@@ -1511,18 +1461,17 @@ export class App {
         const r = await svc.complete({ proposalId: p.id, taskId: prm.taskId })
         this.syncedTasks.add(`${prm.provider}:${prm.taskId}`)
         void this.refreshTasks(prm.provider)
-        return [`${r.reconciled ? 'Already ticked off (reconciled)' : 'Marked done and verified'} in ${label}:`, `“${r.task.title}”`, ...(r.note ? [r.note] : [])]
+        return [`${r.reconciled ? 'Already ticked off' : 'Marked done and verified'} in ${label}:`, `“${r.task.title}”`, ...(r.note ? [r.note] : [])]
       }
       case 'calendar_update': {
         if (!this.calendarConnected()) throw new ApiError(401, 'calendar_not_connected')
         const r = await this.calendar.updateEvent({ proposalId: p.id, eventId: prm.eventId, expectedEtag: prm.etag, start: prm.start, end: prm.end, timeZone: prm.timeZone })
         await this.refreshCalendar(true)
-        return [`Rescheduled and verified:`, `“${r.event.title}”`, `${formatDateTime(r.event.start, this.tz)}–${formatTime(r.event.end, this.tz)}`]
+        return [`Rescheduled and verified:`, `“${r.event.title}”`, `${formatDateTime(r.event.start, this.tz)} to ${formatTime(r.event.end, this.tz)}`]
       }
     }
   }
 
-  // ------------------------------------------------------------------ mail & chat (Gmail, Slack)
   private inboxLabel(p: MessageProviderId) {
     return this.mode === 'demo' ? `${MESSAGE_PROVIDER_LABELS[p]} · demo` : this.inboxData[p]?.label ?? MESSAGE_PROVIDER_LABELS[p]
   }
@@ -1548,7 +1497,6 @@ export class App {
     return out
   }
 
-  /** Every connected inbox, newest first. */
   allInbox(): InboxItem[] {
     return MESSAGE_PROVIDER_IDS.flatMap((p) => (this.inboxServices[p]?.connected() ? this.inboxData[p].items : [])).sort((a, b) => b.at - a.at)
   }
@@ -1599,7 +1547,6 @@ export class App {
     return this.inboxData[p]?.items.find((m) => m.id === id)
   }
 
-  /** Open a message: the phone shows the reply sheet; the glasses show the message with “Reply by voice”. */
   openMessage(p: MessageProviderId, id: string) {
     if (!this.findMessage(p, id)) return this.toast('That message is no longer in the inbox', 'info')
     this.replyTarget = { provider: p, id }
@@ -1613,14 +1560,12 @@ export class App {
     else this.emit()
   }
 
-  /** The user wrote (or dictated) a reply: show it verbatim for confirmation. */
   proposeReply(p: MessageProviderId, id: string, body: string, source: Proposal['source'] = 'user') {
     const m = this.findMessage(p, id)
     if (!m) return this.toast('That message is no longer in the inbox', 'info')
     this.propose(messageReplyProposal({ provider: p, messageId: id, to: m.from, about: m.title, where: m.where, body, canReply: m.canReply }, { now: this.now(), revision: this.store.state.revision, source, target: this.inboxLabel(p) }))
   }
 
-  /** Ask the companion to draft a reply (the draft is still shown verbatim for confirmation). */
   async draftReply(p: MessageProviderId, id: string, hint = '') {
     const m = this.findMessage(p, id)
     if (!m) return
@@ -1630,7 +1575,6 @@ export class App {
     await this.askAssistant({ mode: 'chat', message: ask.slice(0, 500) })
   }
 
-  // ------------------------------------------------------------------ task integrations (Todoist, Notion, Google Tasks)
   private taskLabel(p: TaskProviderId) {
     return this.mode === 'demo' ? `${TASK_PROVIDER_LABELS[p]} · demo` : this.taskData[p]?.label ?? TASK_PROVIDER_LABELS[p]
   }
@@ -1694,7 +1638,6 @@ export class App {
     this.emit()
   }
 
-  /** Bring tasks into the journal as quests. Deduplicated by provider + task id in the reducer. */
   async importTasks(p: TaskProviderId, ids: string[]) {
     const now = this.now()
     let added = 0
@@ -1704,7 +1647,6 @@ export class App {
       if (!t) continue
       let deadline: { at: number; tz: string } | undefined
       if (t.due !== null) {
-        // date-only due dates mean "some time that day": aim for the evening, inside active hours
         const at = t.dueAllDay ? parseLocalDateTime(`${new Date(t.due).toISOString().slice(0, 10)}T21:00`, this.tz) : t.due
         if (at !== null) deadline = { at, tz: this.tz }
       }
@@ -1717,7 +1659,7 @@ export class App {
         this.tz,
       )
       if (r.error) {
-        this.toast(`Stopped importing: ${r.error.replace(/_/g, ' ')}`, 'warn')
+        this.toast(`Stopped importing: ${friendly(r.error)}`, 'warn')
         break
       }
       if (r.duplicate) skipped++
@@ -1728,7 +1670,6 @@ export class App {
     this.emit()
   }
 
-  /** Can a finished quest be ticked off in the list it came from? (UI affordance) */
   taskSyncFor(questId: string): { provider: TaskProviderId; label: string } | null {
     const q = this.store.state.quests.find((x) => x.id === questId)
     const ref = q?.externalRef
@@ -1745,7 +1686,6 @@ export class App {
     this.propose(taskCompleteProposal({ provider: sync.provider, taskId: q.externalRef.resourceId, title: q.title, questId }, { now: this.now(), revision: this.store.state.revision, source, target: sync.label }))
   }
 
-  // ------------------------------------------------------------------ calendar
   async refreshCalendar(user = false) {
     if (!this.calendarConnected()) return
     const now = this.now()
@@ -1801,7 +1741,6 @@ export class App {
     this.propose(calendarCreateProposal({ title: `Quest: ${q?.title ?? 'Focus time'}`, start: s.start, minutes, questId: q?.id }, this.proposalCtx('user')))
   }
 
-  // ------------------------------------------------------------------ AI chat
   async refreshServer() {
     this.server = await api.status()
     this.chatSource = this.server.reachable && this.server.ai.configured ? 'ai' : 'local'
@@ -1809,7 +1748,6 @@ export class App {
     void this.triageInbox()
   }
 
-  /** The provider this device will ask: the saved choice when the server offers it, else the server default. */
   aiProvider(): AiProviderId | null {
     if (!this.server.reachable || !this.server.ai.configured) return null
     const pref = this.store.state.preferences.aiProvider
@@ -1824,7 +1762,7 @@ export class App {
 
   async setAiProvider(id: Preferences['aiProvider']) {
     await this.store.mutate((s) => ({ ...s, preferences: { ...s.preferences, aiProvider: id } }))
-    this.toast(id === 'auto' ? 'AI: using the server default' : `AI: ${AI_PROVIDER_LABELS[id]} will answer from now on`, 'info')
+    this.toast(id === 'auto' ? 'AI: automatic choice' : `AI: ${AI_PROVIDER_LABELS[id]} will answer from now on`, 'info')
   }
 
   setAccessCode(code: string) {
@@ -1897,13 +1835,12 @@ export class App {
           const code = e instanceof ApiError ? e.code : 'offline'
           if (opts.quiet) {
             /* background assist: the local version stays on screen */
-          } else if (code === 'ai_refused') this.toast(`${this.aiLabel()} declined that request — using a safe local reply`, 'info')
-          else if (code !== 'timeout' || input.mode !== 'voice') this.toast(`AI unavailable (${code.replace(/_/g, ' ')}) — local mode`, 'warn')
+          } else if (code === 'ai_refused') this.toast(`${this.aiLabel()} said no to that, so here is a simple answer instead`, 'info')
+          else if (code !== 'timeout' || input.mode !== 'voice') this.toast(`Can’t reach the AI right now (${friendly(code)}). Simple commands still work.`, 'warn')
         }
       }
     }
     if (seq !== this.aiSeq) {
-      // conversation/memory was cleared while the request was in flight: drop the stale result
       this.sending = false
       this.emit()
       return null
@@ -1916,15 +1853,13 @@ export class App {
       if (input.mode === 'voice') {
         this.sending = false
         this.emit()
-        return null // no fake transcription offline
+        return null
       }
       const lr = localReply(input.message, save.companion.id, context)
       resp = { transcript: null, dialogue: lr.dialogue, cleanDialogue: null, emotion: lr.emotion, intent: lr.intent as AiResponse['intent'], actions: lr.actions, memoryCandidates: [], needsClarification: false, droppedActions: 0 }
     }
     this.sending = false
     this.chatSource = source
-    // Final-render validation happens in finalizeLine(); here we tag the line with the
-    // request-time revision so a response arriving after 18+ was disabled is replaced.
     const dialogue = resp.dialogue
     const tier = classifyText(dialogue) === 'strong' ? (policy.adultEnabled ? (policy.profanityLevel === 'uncensored' ? 'uncensored' : 'strong') : 'strong') : 'clean'
     const fallbackClean = resp.cleanDialogue && classifyText(resp.cleanDialogue) === 'clean' ? resp.cleanDialogue : pickLine(save.companion.id, 'confirm', {}, { ...policy, adultEnabled: false, profanityLevel: 'none' }).line.text || VETTED_CLEAN_FALLBACK
@@ -1932,7 +1867,6 @@ export class App {
     if (input.mode === 'voice' && resp.transcript) this.pushUserTurn(`🎙 ${resp.transcript}`)
     this.pushCompanionTurn(line, source, resp.emotion, answeredBy)
     this.lastAssist = { line, source }
-    // memory candidates require review; dropped if memory was cleared/disabled meanwhile
     if (resp.memoryCandidates.length && this.store.state.memory.enabled && this.store.state.memory.generation === memGen) {
       this.pendingMemory = [...this.pendingMemory, ...resp.memoryCandidates.map((m) => ({ id: newId('mem'), kind: m.kind, text: m.text }))].slice(-6)
     }
@@ -1966,8 +1900,8 @@ export class App {
       }
       const p = proposalFromAction(a, ctx)
       if (typeof p === 'string') {
-        if (p === 'calendar_not_connected') this.toast('Calendar isn’t connected — connect it in Settings', 'warn')
-        if (p === 'reply_must_be_clean') this.toast('That reply wasn’t clean enough to send as you — try rewording it', 'warn')
+        if (p === 'calendar_not_connected') this.toast('Calendar isn’t connected. Connect it in Camp.', 'warn')
+        if (p === 'reply_must_be_clean') this.toast('That reply has words you wouldn’t send as yourself. Try rewording it.', 'warn')
         if (p === 'reply_not_allowed') this.toast('Replies aren’t allowed for that account (read-only access)', 'warn')
         continue
       }
@@ -2016,7 +1950,7 @@ export class App {
   }
   async clearConversation() {
     this.chatTurns = []
-    this.aiSeq++ // invalidate in-flight context
+    this.aiSeq++
     await this.store.mutate((s) => ({ ...s, memory: { ...s.memory, recentTurns: [], generation: s.memory.generation + 1 } }))
     this.toast('Conversation cleared')
   }
@@ -2032,7 +1966,6 @@ export class App {
     this.toast('Memory reset (game progress kept)')
   }
 
-  // ------------------------------------------------------------------ voice
   async startVoice() {
     if (this.voice.state === 'listening' || this.voice.state === 'processing') return
     if (this.proposal?.status === 'pending') return
@@ -2042,11 +1975,11 @@ export class App {
       return this.emit()
     }
     if (!(this.server.reachable && this.server.ai.configured)) {
-      this.voice = { ...this.voice, state: 'unsupported', message: 'Voice needs the AI server (not configured or offline). Text commands still work locally.' }
+      this.voice = { ...this.voice, state: 'unsupported', message: 'Voice needs the AI, and it isn’t available right now. Typed commands still work.' }
       return this.emit()
     }
     if (!this.server.ai.providers.some((p) => p.voice === 'native')) {
-      this.voice = { ...this.voice, state: 'unsupported', message: 'None of the AI providers on this server accept voice. Text chat still works.' }
+      this.voice = { ...this.voice, state: 'unsupported', message: 'Voice isn’t available with this AI. Typing still works.' }
       return this.emit()
     }
     this.voiceChunks = []
@@ -2096,13 +2029,12 @@ export class App {
     this.voiceAbort = new AbortController()
     const resp = await this.askAssistant({ mode: 'voice', wavBase64: toBase64(wav), durationMs: Math.min(15_500, Math.max(200, dur)), signal: this.voiceAbort.signal })
     this.voiceAbort = null
-    if (this.voice.state !== 'processing') return // cancelled meanwhile
+    if (this.voice.state !== 'processing') return
     if (!resp) {
       this.voice = { ...this.voice, state: 'error', message: `Could not reach ${this.aiLabel()}. Nothing was transcribed. Try text chat.` }
       return this.emit()
     }
     if (resp.intent === 'notes_answer' && resp.transcript && this.notesReady()) {
-      // “Ask my notes …” by voice: the transcript becomes the question
       this.voice = { ...this.voice, state: 'idle', transcript: resp.transcript }
       this.stack = this.stack.filter((x) => x.name !== 'voice')
       if (this.screen.name === 'voice') this.screen = this.stack.pop() ?? { name: 'home' }
@@ -2112,7 +2044,6 @@ export class App {
     const text = last?.line ? finalizeLine(last.line, this.policy, this.store.state.companion.id).text : resp.dialogue
     this.voice = { ...this.voice, state: 'result', transcript: resp.transcript ?? undefined, message: text }
     if (this.proposal?.status === 'pending') {
-      // the confirmation screen is already shown by propose(); keep the voice result out of the back stack
       this.stack = this.stack.filter((s) => s.name !== 'voice')
     }
     this.emit()
@@ -2130,7 +2061,6 @@ export class App {
     else this.emit()
   }
 
-  // ------------------------------------------------------------------ settings
   async completeOnboarding(input: { name: string; avatar: SaveV1['player']['avatar']; companion: CompanionId; goal: string; quietHours: SaveV1['preferences']['quietHours']; activeHours: SaveV1['preferences']['activeHours'] }) {
     await this.store.mutate((s) => ({
       ...s,
@@ -2161,10 +2091,8 @@ export class App {
     await this.store.mutate((s) => ({ ...s, player: { ...s.player, ...patch } }))
   }
 
-  /** ONLY reachable from the trusted local confirmation dialog (checkbox + button). */
   async enableAdultMode(attested: boolean) {
     if (!attested || this.adult.minorLock) return false
-    // opting in means the real thing — Full 18+ (the user can step down to Strong)
     const next: AdultSettings = { ...this.adult, adultLanguageEnabled: true, attestedAt: Date.now(), profanityLevel: 'uncensored', policyRevision: this.adult.policyRevision + 1 }
     this.adult = next
     await this.adultRepo.write(next)
@@ -2172,10 +2100,9 @@ export class App {
     return true
   }
 
-  /** Immediate, no restart: revision bump invalidates queued, displayed and in-flight explicit text. */
   async disableAdultMode() {
     this.adult = { ...this.adult, adultLanguageEnabled: false, profanityLevel: this.adult.profanityLevel === 'mild' ? 'mild' : 'none', policyRevision: this.adult.policyRevision + 1 }
-    this.emit() // re-render first: displayed explicit text is replaced right now
+    this.emit()
     await this.adultRepo.write(this.adult)
     this.toast('18+ Language Mode is off. All companions are clean.')
     this.emit()
@@ -2223,7 +2150,6 @@ export class App {
     this.runEngine('app_opened')
   }
 
-  // ------------------------------------------------------------------ demo controls (demo namespace only)
   async demo(action: 'overdue' | 'meeting' | 'complete' | 'levelup' | 'compare' | 'reset' | 'advance15' | 'boss') {
     if (this.mode !== 'demo') return
     const now = this.now()
@@ -2288,7 +2214,6 @@ export class App {
     }
   }
 
-  // ------------------------------------------------------------------ toasts
   toast(text: string, tone: Toast['tone'] = 'info') {
     const t = { id: newId('evt'), text, tone }
     this.toasts = [...this.toasts, t].slice(-3)
@@ -2299,7 +2224,6 @@ export class App {
     }, 3500)
   }
 
-  /** Mobile UI helpers */
   openGlassesScreen(s: GlassesScreen) {
     this.nav(s)
   }
@@ -2322,3 +2246,10 @@ export class App {
 }
 
 export const app = new App()
+
+function intentKind(i: Intent): string {
+  if (i.type === 'nav') return `nav:${i.screen.name}`
+  if (i.type === 'notice') return `notice:${i.action.id}`
+  if (i.type === 'quest') return `quest:${i.cmd.type}`
+  return i.type
+}

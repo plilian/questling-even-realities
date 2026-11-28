@@ -31,14 +31,12 @@ QUEST_ICON_IDS = [
 ]
 ITEM_IDS = ['wooden_sword', 'iron_sword', 'travelers_cloak', 'silver_ring', 'sages_staff', 'guardian_shield', 'golden_crown', 'adventurers_badge']
 HERO_IDS = ['adventurer', 'knight', 'mage']
-# 4×4 sheet: skills, quest categories, then 8 achievement medals
 EXTRA_ICON_FILES = [
     'skill_str', 'skill_int', 'skill_dis', 'skill_soc',
     'cat_daily', 'cat_personal', 'cat_work', 'cat_boss',
     'ach_first_quest', 'ach_first_level_up', 'ach_five_quests', 'ach_first_boss',
     'ach_goal_achieved', 'ach_consistent', 'ach_knowledge_seeker', 'ach_balanced_hero',
 ]
-
 
 def key_background(img: Image.Image, tol: int = 60) -> Image.Image:
     a = np.array(img.convert('RGBA')).astype(int)
@@ -48,7 +46,6 @@ def key_background(img: Image.Image, tol: int = 60) -> Image.Image:
     bg = np.median(corners[:, :3], axis=0)
     dist = np.sqrt(((a[..., :3] - bg) ** 2).sum(-1))
     alpha = np.clip((dist - tol * 0.5) / (tol * 0.5), 0, 1)
-    # de-fringe: pull keyed colour out of semi-transparent edge pixels
     out = a.copy()
     out[..., 3] = (alpha * a[..., 3]).astype(int)
     semi = (alpha > 0) & (alpha < 1)
@@ -56,20 +53,18 @@ def key_background(img: Image.Image, tol: int = 60) -> Image.Image:
         ch = out[..., c].astype(float)
         ch[semi] = np.clip((ch[semi] - bg[c] * (1 - alpha[semi])) / np.maximum(alpha[semi], 1e-3), 0, 255)
         out[..., c] = ch.astype(int)
-    # remove the background-tinted halo: edge pixels that still carry the key colour's hue
     from scipy import ndimage
 
     for _ in range(2):
         clear = out[..., 3] < 8
         edge = ndimage.binary_dilation(clear, iterations=1) & ~clear
         r, g, b = out[..., 0], out[..., 1], out[..., 2]
-        if bg[1] < bg[0] - 80 and bg[1] < bg[2] - 80:  # magenta-like key
+        if bg[1] < bg[0] - 80 and bg[1] < bg[2] - 80:
             tinted = (r - g > 45) & (b - g > 45) & (np.abs(r - b) < 90)
         else:
             tinted = np.sqrt(((out[..., :3] - bg) ** 2).sum(-1)) < tol * 1.6
         out[edge & tinted, 3] = 0
     return Image.fromarray(out.astype(np.uint8), 'RGBA')
-
 
 def key_border_flood(img: Image.Image, tol: float = 26) -> Image.Image:
     """Remove only the background region connected to the image border (for art on white/flat paper
@@ -85,13 +80,11 @@ def key_border_flood(img: Image.Image, tol: float = 26) -> Image.Image:
     labels, _ = ndimage.label(near)
     border = set(np.unique(np.concatenate([labels[0], labels[-1], labels[:, 0], labels[:, -1]]))) - {0}
     mask = np.isin(labels, list(border))
-    # soften the cut by one pixel
     soft = ndimage.binary_dilation(mask, iterations=1) & ~mask
     out = a.copy()
     out[mask, 3] = 0
     out[soft, 3] = (out[soft, 3] * 0.5).astype(int)
     return Image.fromarray(out.astype(np.uint8), 'RGBA')
-
 
 def trim_square(cell: Image.Image, pad_ratio: float = 0.06) -> Image.Image:
     bbox = cell.getchannel('A').point(lambda v: 255 if v > 24 else 0).getbbox()
@@ -103,13 +96,11 @@ def trim_square(cell: Image.Image, pad_ratio: float = 0.06) -> Image.Image:
     sq.paste(obj, ((side - obj.width) // 2, (side - obj.height) // 2))
     return sq
 
-
 def quantize(img: Image.Image, colors: int = 48) -> Image.Image:
     alpha = img.getchannel('A')
     q = img.convert('RGB').quantize(colors=colors, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).convert('RGBA')
     q.putalpha(alpha.point(lambda v: 0 if v < 40 else (255 if v > 215 else v)))
     return q
-
 
 def grid(path: str, cols: int, rows: int):
     """Yield one RGBA image per grid cell, in reading order.
@@ -149,9 +140,7 @@ def grid(path: str, cols: int, rows: int):
             box = (int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1)
             yield Image.fromarray(out, 'RGBA').crop(box)
 
-
 KIT_PARTS = {
-    # name: (x range, y range) of the blob centre, as fractions of the sheet
     'page': ((0.0, 0.32), (0.0, 0.66)),
     'card': ((0.32, 0.76), (0.0, 0.62)),
     'seal': ((0.76, 1.0), (0.0, 0.33)),
@@ -159,7 +148,6 @@ KIT_PARTS = {
     'bar': ((0.0, 0.66), (0.62, 1.0)),
     'hex': ((0.66, 1.0), (0.58, 1.0)),
 }
-
 
 def kit_parts(path: str):
     """Find the six UI-kit objects (page, card, seal, ribbon, bar frame, hex frame) by position."""
@@ -187,7 +175,6 @@ def kit_parts(path: str):
         out[~keep, 3] = 0
         yield name, Image.fromarray(out, 'RGBA').crop((int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1))
 
-
 def save(img: Image.Image, rel: str):
     out = PUB / rel
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -197,14 +184,12 @@ def save(img: Image.Image, rel: str):
         img.save(out, optimize=True)
     print('wrote', out.relative_to(ROOT), f'{out.stat().st_size // 1024} KB')
 
-
 def read_manifest():
     text = MANIFEST.read_text() if MANIFEST.exists() else ''
     icons = re.findall(r"'([a-z_]+)'", re.search(r'QUEST_ICON_FILES[^=]*=\s*\[(.*?)\]', text, re.S).group(1)) if 'QUEST_ICON_FILES' in text else []
     heroes = 'HAS_HERO_SPRITES = true' in text
     ruins = 'HAS_RUINS_BACKDROP = true' in text
     return icons, heroes, ruins
-
 
 def write_manifest(icons, heroes, ruins):
     MANIFEST.write_text(
@@ -215,7 +200,6 @@ def write_manifest(icons, heroes, ruins):
         f'export const HAS_RUINS_BACKDROP = {str(ruins).lower()}\n'
     )
     print('wrote', MANIFEST.relative_to(ROOT))
-
 
 def main():
     ap = argparse.ArgumentParser()
@@ -230,7 +214,7 @@ def main():
     a = ap.parse_args()
     if a.from_source:
         src = ROOT / 'assets' / 'source'
-        pick = lambda n: str(src / n) if (src / n).exists() else None  # noqa: E731
+        pick = lambda n: str(src / n) if (src / n).exists() else None
         a.scene = [f'{t}={pick(f"scene_{t}.png")}' for t in ('dawn', 'day', 'dusk', 'night') if pick(f'scene_{t}.png')]
         a.icons, a.items, a.heroes = pick('quest_icons.png'), pick('items.png'), pick('heroes.png')
         a.ruins, a.kit = pick('ruins.png'), pick('ui_kit.png')
@@ -241,7 +225,6 @@ def main():
         name, path = spec.split('=', 1)
         assert name in ('dawn', 'day', 'dusk', 'night'), name
         img = Image.open(path).convert('RGB')
-        # cover-crop to 16:9 and downscale; quantize keeps the pixel-art look and the size small
         tw, th = 960, 540
         s = max(tw / img.width, th / img.height)
         img = img.resize((round(img.width * s), round(img.height * s)), Image.LANCZOS)
@@ -269,7 +252,6 @@ def main():
             obj = cell.crop(bbox) if bbox else cell
             h = 336
             save(quantize(obj.resize((max(1, round(obj.width * h / obj.height)), h), Image.LANCZOS)), f'avatars/{hid}_full.png')
-            # glasses portrait (144×144 greyscale) from the same art: head and shoulders
             import importlib.util
 
             spec = importlib.util.spec_from_file_location('import_sprites', Path(__file__).with_name('import_sprites.py'))
@@ -286,14 +268,12 @@ def main():
         ruins = True
 
     if a.kit:
-        # sized for ~2x the on-screen size
         width = {'page': 280, 'card': 400, 'seal': 200, 'ribbon': 96, 'bar': 560, 'hex': 150}
         for name, part in kit_parts(a.kit):
             tw = width.get(name, part.width)
             save(part.resize((tw, round(part.height * tw / part.width)), Image.LANCZOS), f'kit/{name}.webp')
 
     write_manifest(icons, heroes, ruins)
-
 
 if __name__ == '__main__':
     main()

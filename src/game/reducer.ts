@@ -14,8 +14,6 @@ import { newId } from '../shared/ids'
 import { dayKey } from '../shared/time'
 import { ACHIEVEMENTS, COSMETICS, bossDamageSplit, levelInfo, rewardFor } from './rules'
 
-/** Pure, deterministic game domain. No I/O, no clock access: `now`/`tz` are injected. */
-
 export interface QuestInput {
   title: string
   description?: string
@@ -62,7 +60,6 @@ export interface GameResult {
   save: SaveV1
   events: DomainEvent[]
   error?: string
-  /** true when the command was an idempotent replay (e.g. second completion tap) */
   duplicate?: boolean
 }
 
@@ -109,7 +106,6 @@ function activeCount(save: SaveV1): number {
   return save.quests.filter((q) => q.status !== 'completed' && q.status !== 'archived').length
 }
 
-/** Keep the quest list bounded: drop the oldest archived/completed quests beyond capacity. The ledger is never pruned. */
 function pruneQuests(save: SaveV1): SaveV1 {
   const CAP = 300
   if (save.quests.length <= CAP) return save
@@ -170,7 +166,6 @@ export function applyGameCommand(save: SaveV1, cmd: GameCommand, now: number, tz
     case 'quest/complete': {
       const q = findQuest(save, cmd.id)
       if (!q) return fail(save, 'quest_not_found')
-      // Ledger is the single source of truth for rewards: one entry per quest ID, ever.
       if (save.rewardLedger.some((r) => r.questId === q.id) || q.status === 'completed') {
         return { save, events: [], duplicate: true }
       }
@@ -193,7 +188,6 @@ export function applyGameCommand(save: SaveV1, cmd: GameCommand, now: number, tz
       ]
       const after = levelInfo(player.totalXp).level
       if (after > before) events.push({ type: 'LEVEL_UP', from: before, to: after })
-      // Boss damage (P1): milestone-linked quests damage the active boss exactly once.
       if (next.boss && q.parentBossId === next.boss.id && q.milestoneId) {
         const r = damageBoss(next, q.milestoneId, now)
         next = r.save
@@ -219,7 +213,6 @@ export function applyGameCommand(save: SaveV1, cmd: GameCommand, now: number, tz
       const q = findQuest(save, cmd.id)
       if (!q) return fail(save, 'quest_not_found')
       if (q.status === 'archived') return { save, events: [], duplicate: true }
-      // Archive never revokes earned XP: ledger untouched.
       const next: Quest = { ...q, status: 'archived', updatedAt: now }
       return { save: replaceQuest(save, next), events: [{ type: 'QUEST_ARCHIVED', questId: q.id }] }
     }
@@ -271,7 +264,6 @@ export function applyGameCommand(save: SaveV1, cmd: GameCommand, now: number, tz
     case 'boss/abandon': {
       if (!save.boss || save.boss.defeatedAt) return fail(save, 'no_active_boss')
       const bossId = save.boss.id
-      // Linked, unfinished milestone quests become ordinary personal quests; earned XP is kept.
       const quests = save.quests.map((q) =>
         q.parentBossId === bossId && q.status !== 'completed'
           ? { ...q, category: 'personal' as const, parentBossId: undefined, milestoneId: undefined, updatedAt: now }
@@ -309,7 +301,6 @@ function damageBoss(save: SaveV1, milestoneId: string, now: number): { save: Sav
   return { save: next, events }
 }
 
-/** Deterministic cosmetic/achievement unlocks (P1). Never changes reward formulas. */
 export function evaluateUnlocks(save: SaveV1, justCompleted?: Quest): { save: SaveV1; events: DomainEvent[] } {
   const events: DomainEvent[] = []
   const completedCount = save.rewardLedger.length
@@ -354,7 +345,6 @@ export function evaluateUnlocks(save: SaveV1, justCompleted?: Quest): { save: Sa
   return { save: { ...save, cosmetics: { ...save.cosmetics, unlocked }, achievements }, events }
 }
 
-/** Overdue is derived, never stored. */
 export function isOverdue(q: Quest, now: number): boolean {
   return (q.status === 'pending' || q.status === 'in_progress' || q.status === 'postponed') && !!q.deadline && q.deadline.at < now
 }
@@ -363,7 +353,6 @@ export function isOpen(q: Quest): boolean {
   return q.status === 'pending' || q.status === 'in_progress' || q.status === 'postponed'
 }
 
-/** Prioritized open quests: in-progress first, then overdue, then by deadline, then oldest. */
 export function prioritizedQuests(save: SaveV1, now: number): Quest[] {
   const open = save.quests.filter(isOpen)
   const rank = (q: Quest) => (q.status === 'in_progress' ? 0 : isOverdue(q, now) ? 1 : q.deadline ? 2 : 3)
@@ -377,7 +366,6 @@ export function prioritizedQuests(save: SaveV1, now: number): Quest[] {
   })
 }
 
-/** Today's plan = completed today + open quests that are in progress, daily, or due today/overdue. */
 export function todayProgress(save: SaveV1, now: number, tz: string): { done: number; total: number } {
   const today = dayKey(now, tz)
   const done = save.rewardLedger.filter((r) => dayKey(r.at, tz) === today).length

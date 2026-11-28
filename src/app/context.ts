@@ -6,11 +6,6 @@ import { dayKey, toLocalInput, zonedParts } from '../shared/time'
 import { levelInfo } from '../game/rules'
 import { isOverdue, prioritizedQuests } from '../game/reducer'
 
-/**
- * Build the minimized Gemini context: opaque refs instead of IDs, only the fields needed,
- * no tokens, no attendees, no descriptions, no full save. Returns the ref map so model
- * output can be resolved back by trusted code.
- */
 export interface RefMap {
   quests: Record<string, string>
   events: Record<string, { id: string; etag?: string; start: number; end: number; title: string }>
@@ -68,7 +63,6 @@ export function buildContext(
   }
   const memory = save.memory.enabled ? save.memory.entries.map((m) => `${m.kind}: ${m.text}`) : []
   const recent = (save.memory.enabled ? save.memory.recentTurns.map((t) => ({ role: t.role, text: t.text })) : []).concat(sessionTurns).slice(-12)
-  // newest first; the message being replied to is always included
   const focus = inbox.replyingTo ?? null
   const sorted = [...inbox.items].sort((a, b) => b.at - a.at)
   const chosen = sorted.slice(0, 6)

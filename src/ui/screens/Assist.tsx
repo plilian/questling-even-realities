@@ -7,12 +7,7 @@ import { formatRelative } from '../../shared/time'
 import { Sheet, useTicker } from '../components/common'
 import { openTalk } from '../talk'
 
-/**
- * Training.
- * One clear next step at a time, a “Show me” that actually does it, XP when it's done for real.
- */
 export function TrainingCard({ onCamp, compact = false }: { onCamp?: () => void; compact?: boolean }) {
-  // compact = the Character sheet copy: always visible, always lists every step
   const s = useApp()
   const [all, setAll] = useState(false)
   const done = new Set(s.save.training.done.map((t) => t.step))
@@ -40,7 +35,6 @@ export function TrainingCard({ onCamp, compact = false }: { onCamp?: () => void;
       case 'complete':
         return document.querySelector('.waxseal, .seal')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
       case 'glasses':
-        // in the demo the phone simulates the glasses tap; for real it must happen on the G2
         if (s.mode === 'demo') return void app.handleIntent({ type: 'plan_day' })
         return app.toast('On your G2: open the home menu and tap “Plan my day”.', 'info')
     }
@@ -78,7 +72,7 @@ export function TrainingCard({ onCamp, compact = false }: { onCamp?: () => void;
           </div>
         </>
       ) : (
-        <p className="tr-how">You know the essentials. Your companion will keep nudging at the right moments — and celebrating.</p>
+        <p className="tr-how">You know the essentials. Your companion will nudge you at the right moments and cheer when you finish.</p>
       )}
       {(all || !next || compact) && (
         <ol className="tr-list">
@@ -108,7 +102,6 @@ export function TrainingCard({ onCamp, compact = false }: { onCamp?: () => void;
   )
 }
 
-/** A running focus session on Today: time left, done, stop. */
 export function FocusBanner() {
   const s = useApp()
   useTicker(15_000)
@@ -135,7 +128,6 @@ export function FocusBanner() {
   )
 }
 
-/** Catch me up / Recap / Meeting prep: the same answer the glasses show, as a sheet. */
 export function BriefSheet() {
   const s = useApp()
   const b = s.brief
@@ -147,7 +139,7 @@ export function BriefSheet() {
   return (
     <Sheet label={b.title} onClose={() => app.closeBrief()}>
       <div className="eyebrow">
-        {b.origin === 'ai' ? `${c.name} · ${s.chat.label}` : `${c.name} · local summary`}
+        {b.origin === 'ai' ? `${c.name} · ${s.chat.label}` : `${c.name} · quick summary`}
         {s.mode === 'demo' ? ' · demo data' : ''}
       </div>
       <h2 style={{ marginTop: 6 }}>{b.title}</h2>
@@ -177,14 +169,13 @@ export function BriefSheet() {
       </div>
       {b.origin === 'local' && (
         <p className="tiny faint" style={{ marginBottom: 0 }}>
-          {b.kind === 'notes' ? 'The best matching lines from your Notion pages.' : b.kind === 'digest' ? 'The latest posts from the channels and groups your bot can read.' : 'Built on this device from your quests, calendar and inbox.'} With an AI provider, {c.name} writes it.
+          {b.kind === 'notes' ? 'The best matching lines from your Notion pages.' : b.kind === 'digest' ? 'The latest posts from the channels and groups your bot can read.' : 'Built on this device from your quests, calendar and inbox.'} With the AI on, {c.name} writes it.
         </p>
       )}
     </Sheet>
   )
 }
 
-/** “Ask my notes”: a question about your Notion pages (typed, or one of the suggestions). */
 export function NotesSheet() {
   const s = useApp()
   const [q, setQ] = useState('')
@@ -226,7 +217,6 @@ export function NotesSheet() {
   )
 }
 
-/** Notes sent to your own Telegram bot with “/quest …”: add as a quest (confirm-first) or dismiss. */
 export function CaptureCard() {
   const s = useApp()
   if (!s.captures.length) return null
@@ -250,7 +240,7 @@ export function CaptureCard() {
         </div>
       ))}
       <p className="tiny faint" style={{ margin: '6px 0 0' }}>
-        Send <b>/quest</b> and a note to your bot from any device — it lands here and on your glasses.
+        Send <b>/quest</b> and a note to your bot from any device. It shows up here and on your glasses.
       </p>
     </div>
   )

@@ -1,6 +1,5 @@
 import { Component, type ReactNode } from 'react'
 
-/** Last-resort guard: a render fault shows a recoverable message instead of a blank WebView. */
 export class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
   state = { error: null as Error | null }
   static getDerivedStateFromError(error: Error) {

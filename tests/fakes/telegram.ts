@@ -1,12 +1,6 @@
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 
-/**
- * Contract fake of the Telegram Bot API methods Questling uses: getMe, getWebhookInfo, getUpdates
- * (offset confirmation), getBusinessConnection, sendMessage (with business_connection_id and
- * reply_parameters). TEST DOUBLE only — shapes follow core.telegram.org/bots/api (10.5).
- */
-// Built at runtime so secret scanners never see a token-shaped literal in the repository.
 export const FAKE_BOT_TOKEN = ['123456789', 'AAFakeTokenForQuestlingTests_abcdefghij'].join(':')
 
 export class FakeTelegram {
@@ -21,7 +15,6 @@ export class FakeTelegram {
   connections = new Map<string, Record<string, unknown>>()
   sent: Array<Record<string, unknown>> = []
   calls: string[] = []
-  /** request bodies by method (latest last) */
   bodies: Array<{ method: string; body: Record<string, unknown> }> = []
   private nextUpdate = 1
   private nextMsg = 900
@@ -54,11 +47,9 @@ export class FakeTelegram {
     })
     return id
   }
-  /** someone added the bot to a channel or group (Bot API: `my_chat_member`) */
   addedToChat(m: { chatId: number; type: 'channel' | 'group' | 'supergroup'; title: string; byUserId: number; status?: string }) {
     this.push({ my_chat_member: { chat: { id: m.chatId, type: m.type, title: m.title }, from: { id: m.byUserId, is_bot: false, first_name: 'Adder' }, date: Math.floor(Date.now() / 1000), old_chat_member: { status: 'left', user: { id: this.botId, is_bot: true, first_name: 'Bot' } }, new_chat_member: { status: m.status ?? 'administrator', user: { id: this.botId, is_bot: true, first_name: 'Bot' } } } })
   }
-  /** a post in a channel where the bot is an admin (Bot API: `channel_post`, no `from`) */
   channelPost(m: { chatId: number; title: string; text: string; ageSec?: number }) {
     const id = this.nextMsg++
     this.push({ channel_post: { message_id: id, date: Math.floor(Date.now() / 1000) - (m.ageSec ?? 60), chat: { id: m.chatId, type: 'channel', title: m.title }, text: m.text } })
@@ -109,7 +100,7 @@ export class FakeTelegram {
           case 'getUpdates': {
             if (this.conflict) return send(409, { ok: false, error_code: 409, description: 'Conflict: terminated by other getUpdates request' })
             const offset = Number(b.offset ?? 0)
-            this.updates = this.updates.filter((u) => u.update_id >= offset) // confirmed updates are forgotten
+            this.updates = this.updates.filter((u) => u.update_id >= offset)
             return send(200, { ok: true, result: this.updates.slice(0, Number(b.limit ?? 100)) })
           }
           case 'getBusinessConnection': {

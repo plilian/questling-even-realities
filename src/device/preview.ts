@@ -2,15 +2,9 @@ import { layoutKey, validatePage, CANVAS_H, CANVAS_W, type PageSpec } from '../g
 import { BrowserKV, type KV } from '../storage/kv'
 import type { Device, GlassesInput, Lifecycle, RenderStats } from './types'
 
-/**
- * Browser preview adapter — clearly labelled, NOT the Even SDK and NOT simulator evidence.
- * Draws the same PageSpec onto a 576×288 canvas (green-on-black approximation) and maps
- * keyboard/buttons to the verified G2 gesture set (up, down, tap, double-tap).
- * Microphone uses the browser's getUserMedia, resampled to the same 16 kHz s16le PCM.
- */
 export class PreviewDevice implements Device {
   readonly kind = 'preview' as const
-  readonly label = 'Browser preview (not SDK)'
+  readonly label = 'Glasses preview'
   readonly kv: KV = new BrowserKV()
   readonly supportsMic = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia
   private canvas: HTMLCanvasElement | null = null
@@ -27,6 +21,7 @@ export class PreviewDevice implements Device {
 
   constructor() {
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.visHandler)
+    if (typeof window !== 'undefined') (window as unknown as { __questlingPreview?: PreviewDevice }).__questlingPreview = this
   }
 
   attach(canvas: HTMLCanvasElement | null) {
@@ -56,7 +51,6 @@ export class PreviewDevice implements Device {
     this.draw()
   }
 
-  /** Simulated input from the preview controls (same grammar as the touchpad). */
   inject(kind: 'up' | 'down' | 'tap' | 'double') {
     const p = this.page
     if (!p) return
@@ -105,7 +99,6 @@ export class PreviewDevice implements Device {
     for (const im of p.images) {
       const el = this.img(im.src)
       if (el.complete && el.naturalWidth) {
-        // tint greyscale → green using an offscreen pass
         const off = document.createElement('canvas')
         off.width = im.w
         off.height = im.h

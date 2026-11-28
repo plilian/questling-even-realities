@@ -18,9 +18,7 @@ import { LineIcon, type LineIconName } from './components/LineIcons'
 import { PixelText } from './components/PixelText'
 import type { PreviewDevice } from '../device/preview'
 
-/** Four tabs as in the UI concept; the companion lives in the scene and the conversation sheet. */
 export type Tab = 'home' | 'quests' | 'character' | 'settings'
-/** Page headers as in the UI concept: an icon, a serif title and a small-caps line. */
 const HEADS: Record<Exclude<Tab, 'home'>, { title: string; sub: string; icon: LineIconName }> = {
   quests: { title: 'Quest journal', sub: 'Your quest log', icon: 'journal' },
   character: { title: 'Character sheet', sub: 'Your adventurer', icon: 'character' },
@@ -95,7 +93,7 @@ export function App({ preview }: { preview: PreviewDevice | null }) {
           )}
         </div>
         <div className="corner right">
-          <span className={`statusdot ${ai ? 'on' : ''}`} role="img" aria-label={ai ? `AI connected (${s.chat.label})` : 'AI offline — local mode'} title={ai ? `${s.chat.label} connected` : 'AI offline — local mode'} />
+          <span className={`statusdot ${ai ? 'on' : ''}`} role="img" aria-label={ai ? `AI connected (${s.chat.label})` : 'AI offline, simple commands only'} title={ai ? `${s.chat.label} connected` : 'AI offline, simple commands only'} />
           {tab === 'quests' ? (
             <button type="button" className="iconbtn" aria-label="Write a new quest" onClick={requestNewQuest}>
               <LineIcon name="quill" />
@@ -141,14 +139,12 @@ export function App({ preview }: { preview: PreviewDevice | null }) {
   )
 }
 
-/** The companion follows you to the other tabs: a small portrait that opens the conversation. */
 function CompanionPeek() {
   const s = useApp()
   const n = s.notice
   const cid = n?.companionId ?? s.save.companion.id
   const c = COMPANIONS[cid]
   const frame = s.reactionFrame ?? n?.emotion ?? s.emotion
-  // step aside while you scroll down through a list; come back when you scroll up or pause
   const [away, setAway] = useState(false)
   useEffect(() => {
     let last = window.scrollY
@@ -167,7 +163,7 @@ function CompanionPeek() {
     }
   }, [])
   return (
-    <button type="button" className={`peek ${n ? 'has-news' : ''} ${away && !n ? 'away' : ''}`} onClick={openTalk} aria-label={n ? `${c.name} has something to say — open conversation` : `Talk with ${c.name}`}>
+    <button type="button" className={`peek ${n ? 'has-news' : ''} ${away && !n ? 'away' : ''}`} onClick={openTalk} aria-label={n ? `${c.name} has something to say. Open the chat` : `Talk with ${c.name}`}>
       <img className="pixel" src={asset(`companions/${cid}/${frame}.png`)} alt="" />
       {n && <span className="peek-dot" aria-hidden="true" />}
     </button>

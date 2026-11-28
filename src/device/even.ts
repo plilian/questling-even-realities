@@ -18,11 +18,6 @@ import { layoutKey, validatePage, type PageSpec } from '../glasses/page'
 import type { KV } from '../storage/kv'
 import type { Device, GlassesInput, Lifecycle, RenderStats } from './types'
 
-/**
- * Real Even Hub SDK adapter. Every bridge call is serialized through one queue with a
- * per-call timeout (BLE hops can hang). Renders are coalesced: only the latest page wins.
- * Layout-identical pages use textContainerUpgrade / updateImageRawData (no rebuild flicker).
- */
 function withTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const t = setTimeout(() => reject(new Error(`timeout:${label}`)), ms)
@@ -71,7 +66,6 @@ class BridgeKV implements KV {
     }
   }
   async remove(key: string) {
-    // SDK exposes no delete: an empty string reads back as "missing"
     return this.set(key, '')
   }
 }
@@ -83,11 +77,12 @@ function eventTypeOf(envelope?: { eventType?: OsEventTypeList }): OsEventTypeLis
 
 export class EvenDevice implements Device {
   readonly kind = 'even' as const
-  readonly label = 'Even Hub SDK'
+  readonly label = 'Even G2 glasses'
   readonly supportsMic = true
   readonly kv: KV
   private q = new BridgeQueue()
   private started = false
+  private afterExit = false
   private last: PageSpec | null = null
   private lastKey = ''
   private pending: PageSpec | null = null
@@ -118,7 +113,6 @@ export class EvenDevice implements Device {
     const sys = eventTypeOf(event.sysEvent)
     const text = eventTypeOf(event.textEvent)
     const list = eventTypeOf(event.listEvent)
-    // Explicit ids first; CLICK (0) is the fallback of an envelope without a type.
     if (sys === OsEventTypeList.FOREGROUND_ENTER_EVENT) return life('foreground')
     if (sys === OsEventTypeList.FOREGROUND_EXIT_EVENT) return life('background')
     if (sys === OsEventTypeList.SYSTEM_EXIT_EVENT || sys === OsEventTypeList.ABNORMAL_EXIT_EVENT) {
@@ -203,11 +197,16 @@ export class EvenDevice implements Device {
     try {
       if (!this.started) {
         const r = await this.q.run('createStartUpPageContainer', () => this.bridge.createStartUpPageContainer(new CreateStartUpPageContainer(this.toSdk(page))), 10_000)
-        this.started = true // one-shot by contract, even if it failed
+        this.started = true
+        const restoring = this.afterExit
+        this.afterExit = false
         if (r !== StartUpPageCreateResult.success) {
-          this.fail(`createStartUpPageContainer=${r}`)
-          this.lastKey = ''
-          return
+          const ok = restoring && (await this.q.run('rebuildPageContainer', () => this.bridge.rebuildPageContainer(new RebuildPageContainer(this.toSdk(page))), 10_000))
+          if (!ok) {
+            this.fail(`createStartUpPageContainer=${r}`)
+            this.lastKey = ''
+            return
+          }
         }
         this.st.rebuilds++
         this.shownImages.clear()
@@ -237,7 +236,7 @@ export class EvenDevice implements Device {
       this.lastKey = key
       this.st.lastScreen = page.screen
       for (const img of page.images) {
-        if (this.pending && layoutKey(this.pending) !== key) break // a newer layout is waiting
+        if (this.pending && layoutKey(this.pending) !== key) break
         if (this.shownImages.get(img.name) === img.src) continue
         const bytes = await this.loadImage(img.src)
         if (!bytes) continue
@@ -313,6 +312,9 @@ export class EvenDevice implements Device {
     } catch (e) {
       this.fail((e as Error).message)
     }
+    this.afterExit = true
+    this.started = false
+    this.lastKey = ''
   }
 
   stats() {

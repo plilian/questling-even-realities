@@ -5,7 +5,7 @@ import { defaultSave } from '../../src/storage/save'
 import type { SaveV1 } from '../../src/shared/schema'
 
 const TZ = 'Europe/Istanbul'
-const T0 = Date.UTC(2026, 10, 24, 9, 0) // 12:00 Istanbul
+const T0 = Date.UTC(2026, 10, 24, 9, 0)
 
 const input = (over: Partial<QuestInput> = {}): QuestInput => ({
   title: 'Finish presentation',
@@ -70,7 +70,6 @@ describe('quest lifecycle', () => {
     expect(r.save.player.totalXp).toBe(40)
     expect(r.save.player.skills.INT).toBe(2)
     expect(r.save.rewardLedger).toHaveLength(1)
-    // repeated taps / retries are idempotent
     const r2 = applyGameCommand(r.save, { type: 'quest/complete', id: q.id, method: 'self_reported' }, T0 + 3, TZ)
     expect(r2.duplicate).toBe(true)
     expect(r2.events).toHaveLength(0)
@@ -100,7 +99,6 @@ describe('quest lifecycle', () => {
     const arch = applyGameCommand(done, { type: 'quest/archive', id: c.q.id }, T0, TZ).save
     expect(arch.player.totalXp).toBe(40)
     expect(arch.rewardLedger).toHaveLength(1)
-    // archived cannot be completed again to farm XP
     const again = applyGameCommand(arch, { type: 'quest/complete', id: c.q.id, method: 'self_reported' }, T0, TZ)
     expect(again.duplicate).toBe(true)
     expect(again.save.player.totalXp).toBe(40)
@@ -116,7 +114,6 @@ describe('quest lifecycle', () => {
     const r = applyGameCommand(rep.save, { type: 'quest/complete', id: occ.id, method: 'self_reported' }, T0 + 20, TZ)
     expect(r.save.player.totalXp).toBe(80)
     expect(r.save.rewardLedger).toHaveLength(2)
-    // repeat of an open quest is rejected
     const open = create(r.save)
     expect(applyGameCommand(open.save, { type: 'quest/repeat', id: open.q.id }, T0, TZ).error).toBe('repeat_requires_closed_quest')
   })
@@ -174,7 +171,6 @@ describe('boss (P1)', () => {
     const [m1, m2, m3] = boss.milestones
     let r = applyGameCommand(s, { type: 'quest/complete', id: m1!.questId, method: 'confirmed' }, T0, TZ)
     expect(bossHp(r.save.boss!)).toBe(667)
-    // completing the same milestone twice does not damage twice
     r = applyGameCommand(r.save, { type: 'quest/complete', id: m1!.questId, method: 'confirmed' }, T0, TZ)
     expect(r.duplicate).toBe(true)
     expect(bossHp(r.save.boss!)).toBe(667)

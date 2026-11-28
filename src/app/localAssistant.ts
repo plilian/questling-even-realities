@@ -3,11 +3,6 @@ import type { AiContext } from '../shared/ai'
 import type { CompanionId, Emotion } from '../shared/schema'
 import { COMPANIONS } from '../companion/roster'
 
-/**
- * Offline / not-configured fallback. A small deterministic command parser — clearly labelled
- * "local (offline)" in the UI, never presented as Gemini. Produces the same validated action
- * shapes, so the trusted proposal pipeline is identical.
- */
 export interface LocalReply {
   dialogue: string
   emotion: Emotion
@@ -28,7 +23,6 @@ function pad(n: number) {
   return String(n).padStart(2, '0')
 }
 
-/** "before 5", "by 17:30", "at 9am" → local YYYY-MM-DDTHH:mm (today, or tomorrow if passed). */
 export function parseTimePhrase(text: string, nowLocal: string): string | null {
   const m = /\b(?:before|by|at|until)\s+(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)?/i.exec(text)
   if (!m) return null
@@ -40,7 +34,7 @@ export function parseTimePhrase(text: string, nowLocal: string): string | null {
   const nowH = Number(time.slice(0, 2))
   if (ap === 'pm' && h < 12) h += 12
   else if (ap === 'am' && h === 12) h = 0
-  else if (!ap && h <= 7 && nowH >= 8) h += 12 // "before five" during the day means 17:00
+  else if (!ap && h <= 7 && nowH >= 8) h += 12
   let d = date
   if (h * 60 + min <= nowH * 60 + Number(time.slice(3, 5))) {
     const dt = new Date(`${date}T00:00:00Z`)
@@ -62,7 +56,7 @@ export function localReply(message: string, companion: CompanionId, ctx: AiConte
     const deadline = parseTimePhrase(message, ctx.nowLocal)
     const skill = /\b(run|walk|gym|workout|stretch|bike|swim)\b/i.test(title) ? 'STR' : /\b(read|study|learn|research|course)\b/i.test(title) ? 'INT' : /\b(call|email|reply|message|meet|talk)\b/i.test(title) ? 'SOC' : 'DIS'
     return {
-      dialogue: `Here’s the quest — check it before I add it.`,
+      dialogue: `Here’s the quest. Check it before I add it.`,
       emotion: 'thinking',
       intent: 'quest_create',
       actions: [{ type: 'create_local_quest', title: title.slice(0, 80), category: /\b(work|report|slides|presentation|client|meeting|invoice)\b/i.test(title) ? 'work' : 'personal', difficulty: 'normal', estimatedMinutes: 30, deadlineLocal: deadline, skill }],
@@ -70,7 +64,7 @@ export function localReply(message: string, companion: CompanionId, ctx: AiConte
   }
   if (/\bnext quest\b|what should i do|what now/.test(t)) {
     return first
-      ? { dialogue: `Next: “${first.title}” (${first.estimatedMinutes} min)${first.overdue ? ' — it’s overdue.' : '.'}`, emotion: first.overdue ? 'annoyed' : 'idle', intent: 'chat', actions: [] }
+      ? { dialogue: `Next: “${first.title}” (${first.estimatedMinutes} min)${first.overdue ? '. It’s overdue.' : '.'}`, emotion: first.overdue ? 'annoyed' : 'idle', intent: 'chat', actions: [] }
       : { dialogue: 'No open quests. Add one!', emotion: 'happy', intent: 'chat', actions: [] }
   }
   if (/\b(calendar|schedule|agenda|meetings?)\b/.test(t) && !/\bfind\b/.test(t)) {
