@@ -6,6 +6,8 @@ import {
   ImageRawDataUpdateResult,
   ListContainerProperty,
   ListItemContainerProperty,
+  MenuContainerProperty,
+  MenuItemProperty,
   OsEventTypeList,
   RebuildPageContainer,
   StartUpPageCreateResult,
@@ -15,6 +17,7 @@ import {
   type EvenHubEvent,
 } from '@evenrealities/even_hub_sdk'
 import { layoutKey, validatePage, type PageSpec } from '../glasses/page'
+import { GLASSES_MENU } from '../glasses/screens'
 import type { KV } from '../storage/kv'
 import type { Device, GlassesInput, Lifecycle, RenderStats } from './types'
 
@@ -75,6 +78,8 @@ function eventTypeOf(envelope?: { eventType?: OsEventTypeList }): OsEventTypeLis
   return envelope.eventType ?? OsEventTypeList.CLICK_EVENT
 }
 
+const OVERLAY_MAX_MS = 120_000
+
 export class EvenDevice implements Device {
   readonly kind = 'even' as const
   readonly label = 'Even G2 glasses'
@@ -82,7 +87,9 @@ export class EvenDevice implements Device {
   readonly kv: KV
   private q = new BridgeQueue()
   private started = false
-  private afterExit = false
+  private menuOff = false
+  private front = true
+  private overlayUntil = 0
   private last: PageSpec | null = null
   private lastKey = ''
   private pending: PageSpec | null = null
@@ -113,14 +120,31 @@ export class EvenDevice implements Device {
     const sys = eventTypeOf(event.sysEvent)
     const text = eventTypeOf(event.textEvent)
     const list = eventTypeOf(event.listEvent)
-    if (sys === OsEventTypeList.FOREGROUND_ENTER_EVENT) return life('foreground')
-    if (sys === OsEventTypeList.FOREGROUND_EXIT_EVENT) return life('background')
+    if (sys === OsEventTypeList.FOREGROUND_ENTER_EVENT) {
+      if (!this.front) {
+        this.front = true
+        return life('foreground')
+      }
+      this.overlayUntil = Date.now() + OVERLAY_MAX_MS
+      return
+    }
+    if (sys === OsEventTypeList.FOREGROUND_EXIT_EVENT) {
+      if (Date.now() < this.overlayUntil) {
+        this.overlayUntil = 0
+        return
+      }
+      this.front = false
+      return life('background')
+    }
     if (sys === OsEventTypeList.SYSTEM_EXIT_EVENT || sys === OsEventTypeList.ABNORMAL_EXIT_EVENT) {
       void this.stopMic()
       return life('exit')
     }
     if (sys === OsEventTypeList.IMU_DATA_REPORT) return
-    if (event.menuItemClickEvent?.itemID) return emit({ kind: 'menu', itemId: event.menuItemClickEvent.itemID })
+    if (event.menuItemClickEvent?.itemID) {
+      this.overlayUntil = Math.max(this.overlayUntil, Date.now() + 2500)
+      return emit({ kind: 'menu', itemId: event.menuItemClickEvent.itemID })
+    }
     if (sys === OsEventTypeList.DOUBLE_CLICK_EVENT || text === OsEventTypeList.DOUBLE_CLICK_EVENT || list === OsEventTypeList.DOUBLE_CLICK_EVENT) return emit({ kind: 'double' })
     if (sys === OsEventTypeList.LONG_PRESS_EVENT || text === OsEventTypeList.LONG_PRESS_EVENT || list === OsEventTypeList.LONG_PRESS_EVENT) return emit({ kind: 'long_press' })
     if (sys === OsEventTypeList.LONG_PRESS_RELEASE_EVENT || text === OsEventTypeList.LONG_PRESS_RELEASE_EVENT || list === OsEventTypeList.LONG_PRESS_RELEASE_EVENT) return emit({ kind: 'long_release' })
@@ -148,7 +172,7 @@ export class EvenDevice implements Device {
     }
   }
 
-  private toSdk(page: PageSpec) {
+  private toSdk(page: PageSpec, withMenu = !this.menuOff) {
     const textObject = page.texts.map(
       (t) =>
         new TextContainerProperty({
@@ -184,7 +208,8 @@ export class EvenDevice implements Device {
         }),
     )
     const imageObject = page.images.map((i) => new ImageContainerProperty({ xPosition: i.x, yPosition: i.y, width: i.w, height: i.h, containerID: i.id, containerName: i.name }))
-    return { containerTotalNum: textObject.length + listObject.length + imageObject.length, textObject, listObject, imageObject }
+    const menuObject = !withMenu ? undefined : new MenuContainerProperty({ menuItems: GLASSES_MENU.map((m) => new MenuItemProperty({ itemID: m.id, itemName: m.name })) })
+    return { containerTotalNum: textObject.length + listObject.length + imageObject.length, textObject, listObject, imageObject, ...(menuObject ? { menuObject } : {}) }
   }
 
   private async renderNow(page: PageSpec) {
@@ -196,22 +221,28 @@ export class EvenDevice implements Device {
     const key = layoutKey(page)
     try {
       if (!this.started) {
-        const r = await this.q.run('createStartUpPageContainer', () => this.bridge.createStartUpPageContainer(new CreateStartUpPageContainer(this.toSdk(page))), 10_000)
+        const r = await this.q.run('createStartUpPageContainer', () => this.bridge.createStartUpPageContainer(new CreateStartUpPageContainer(this.toSdk(page, false))), 10_000)
         this.started = true
-        const restoring = this.afterExit
-        this.afterExit = false
         if (r !== StartUpPageCreateResult.success) {
-          const ok = restoring && (await this.q.run('rebuildPageContainer', () => this.bridge.rebuildPageContainer(new RebuildPageContainer(this.toSdk(page))), 10_000))
+          const ok = await this.q.run('rebuildPageContainer', () => this.bridge.rebuildPageContainer(new RebuildPageContainer(this.toSdk(page, false))), 10_000).catch(() => false)
           if (!ok) {
             this.fail(`createStartUpPageContainer=${r}`)
             this.lastKey = ''
             return
           }
         }
+        if (!this.menuOff) {
+          const withMenu = await this.q.run('rebuildPageContainer', () => this.bridge.rebuildPageContainer(new RebuildPageContainer(this.toSdk(page, true))), 10_000).catch(() => false)
+          if (!withMenu) this.menuOff = true
+        }
         this.st.rebuilds++
         this.shownImages.clear()
       } else if (key !== this.lastKey) {
-        const ok = await this.q.run('rebuildPageContainer', () => this.bridge.rebuildPageContainer(new RebuildPageContainer(this.toSdk(page))), 10_000)
+        let ok = await this.q.run('rebuildPageContainer', () => this.bridge.rebuildPageContainer(new RebuildPageContainer(this.toSdk(page))), 10_000)
+        if (!ok && !this.menuOff) {
+          this.menuOff = true
+          ok = await this.q.run('rebuildPageContainer', () => this.bridge.rebuildPageContainer(new RebuildPageContainer(this.toSdk(page))), 10_000)
+        }
         if (!ok) {
           this.fail(`rebuildPageContainer=false (${page.screen})`)
           this.lastKey = ''
@@ -312,7 +343,6 @@ export class EvenDevice implements Device {
     } catch (e) {
       this.fail((e as Error).message)
     }
-    this.afterExit = true
     this.started = false
     this.lastKey = ''
   }

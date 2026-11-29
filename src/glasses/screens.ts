@@ -100,7 +100,7 @@ export interface GlassesModel {
   inbox: { connected: boolean; items: InboxItem[]; labels: string[] }
   plan: DayPlan | null
   focus: { questId: string; title: string; endsAt: number; minutes: number; ended: boolean } | null
-  brief: { kind: string; title: string; text: string; origin: 'ai' | 'local'; actions: Array<{ label: string; intent: Intent }> } | null
+  brief: { kind: string; title: string; text: string; origin: 'ai' | 'local'; actions: Array<{ label: string; intent: Intent }>; updating?: boolean } | null
   replySuggestions: Record<string, string[]>
   messageNotes: Record<string, { kind: 'summary' | 'translation'; text: string }>
   triage: Record<string, 'reply' | 'later' | 'fyi'>
@@ -311,7 +311,7 @@ function focus(m: GlassesModel): BuiltScreen {
 function brief(m: GlassesModel): BuiltScreen {
   const b = m.brief
   if (!b) return home(m)
-  const head = `${b.title.toUpperCase()}${m.demo ? ' · DEMO' : ''}`
+  const head = `${b.title.toUpperCase()}${m.demo ? ' · DEMO' : ''}${b.updating ? ' · more coming…' : ''}`
   const names = [...b.actions.map((a) => label(a.label)), 'Back']
   const items: Intent[] = [...b.actions.map((a) => a.intent), { type: 'back' }]
   return {
@@ -675,8 +675,21 @@ function setup(m: GlassesModel): BuiltScreen {
   }
 }
 
-export function resolveInput(b: BuiltScreen, input: { kind: string; index?: number }): Intent {
+export const GLASSES_MENU: ReadonlyArray<{ id: number; name: string; intent: Intent }> = [
+  { id: 1, name: 'Home', intent: { type: 'nav', screen: { name: 'home' } } },
+  { id: 2, name: 'Plan my day', intent: { type: 'plan_day' } },
+  { id: 3, name: 'Catch me up', intent: { type: 'catch_up' } },
+  { id: 4, name: 'Calendar', intent: { type: 'nav', screen: { name: 'calendar' } } },
+  { id: 5, name: 'Inbox', intent: { type: 'nav', screen: { name: 'inbox' } } },
+  { id: 6, name: 'Talk', intent: { type: 'voice_start' } },
+  { id: 7, name: 'Quest journal', intent: { type: 'nav', screen: { name: 'journal' } } },
+  { id: 8, name: 'Character', intent: { type: 'nav', screen: { name: 'character' } } },
+]
+
+export function resolveInput(b: BuiltScreen, input: { kind: string; index?: number; itemId?: number }): Intent {
   switch (input.kind) {
+    case 'menu':
+      return GLASSES_MENU.find((m) => m.id === input.itemId)?.intent ?? { type: 'noop' }
     case 'select':
       return b.items[input.index ?? 0] ?? { type: 'noop' }
     case 'tap':

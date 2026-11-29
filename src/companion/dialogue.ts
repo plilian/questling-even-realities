@@ -334,11 +334,16 @@ const FULL: Partial<Record<CompanionId, Partial<Record<DialogueEvent, Entry[]>>>
 
 export type DialogueVars = Partial<Record<'quest' | 'minutes' | 'count' | 'level' | 'event' | 'time' | 'xp' | 'item' | 'skill' | 'name' | 'next' | 'from' | 'subject' | 'where', string | number>>
 
+function oneOf(text: string): string {
+  return text.replace(/\b1 ((?:overdue |open )?)(quests|missions|paths|postpones|times)\b( await\b)?/g, (_m, adj: string, noun: string, verb?: string) => `1 ${adj}${noun.slice(0, -1)}${verb ? ' awaits' : ''}`)
+}
+
 export function fill(template: string, vars: DialogueVars): string {
-  return template.replace(/\{(\w+)\}/g, (_, k: string) => {
+  const out = template.replace(/\{(\w+)\}/g, (_, k: string) => {
     const v = (vars as Record<string, string | number | undefined>)[k]
     return v === undefined || v === '' ? '' : String(v)
   }).replace(/\s{2,}/g, ' ').replace(/“”/g, 'it').trim()
+  return Number(vars.count) === 1 ? oneOf(out) : out
 }
 
 function hash(s: string): number {

@@ -1,5 +1,5 @@
 import { AdultSettingsSchema, type AdultSettings, type CompanionId, type Emotion, type MemoryEntry, type Preferences, type ProfanityLevel, type SaveV1, type Turn } from '../shared/schema'
-import { addLocalDays, dayKey, formatDateTime, formatTime, localTimezone, parseLocalDateTime, startOfLocalDay, systemClock, type Clock } from '../shared/time'
+import { addLocalDays, dayKey, formatDateTime, formatTime, localTimezone, parseLocalDateTime, startOfLocalDay, systemClock, tzMismatchNote, type Clock } from '../shared/time'
 import { freeSlots, type CalendarEvent } from '../shared/calendar'
 import { newId } from '../shared/ids'
 import { AI_PROVIDER_LABELS, AiRequestSchema, type AiAction, type AiContext, type AiProviderId, type AiResponse } from '../shared/ai'
@@ -24,7 +24,7 @@ import { MESSAGE_PROVIDER_IDS, MESSAGE_PROVIDER_LABELS, type InboxItem, type Mes
 import { TASK_PROVIDER_IDS, TASK_PROVIDER_LABELS, type ExternalTask, type TaskProviderId, type TaskSource } from '../shared/tasks'
 import { buildContext, type RefMap } from './context'
 import { calendarBlocksProposal, calendarCreateProposal, mergeQuestProposals, messageReplyProposal, proposalFromAction, staleReason, taskCompleteProposal, type Proposal } from './proposals'
-import { localReply } from './localAssistant'
+import { localReply, meetingCommand, MEETING_LINE } from './localAssistant'
 import { planDay, planPrompt, type DayPlan } from './planner'
 import { TRAINING_STEP_IDS, trainingStep, type TrainingStepId } from '../game/training'
 import { containsForbidden, containsProfanity } from '../companion/policy'
@@ -71,7 +71,7 @@ export interface Snapshot {
   voice: VoiceView
   chat: { turns: ChatTurn[]; sending: boolean; source: 'ai' | 'local'; provider: AiProviderId | null; label: string }
   server: ServerStatus
-  calendar: { status: CalendarStatus; events: CalendarEvent[]; fetchedAt: number | null; freeSlots: Array<{ start: number; end: number }>; error: string | null; label: string }
+  calendar: { status: CalendarStatus; events: CalendarEvent[]; fetchedAt: number | null; freeSlots: Array<{ start: number; end: number }>; error: string | null; label: string; tzNote: string | null }
   tasks: Record<TaskProviderId, TaskView>
   inbox: Record<MessageProviderId, InboxView>
   replyTarget: { provider: MessageProviderId; id: string } | null
@@ -145,6 +145,7 @@ export interface Brief {
   origin: 'ai' | 'local'
   actions: Array<{ label: string; intent: Intent }>
   at: number
+  updating?: boolean
 }
 const shortText = (t: string, n: number) => (t.length <= n ? t : `${t.slice(0, n).replace(/\s+\S*$/, '')}…`)
 export const msgKey = (p: MessageProviderId, id: string) => `${p}:${id}`
@@ -243,6 +244,8 @@ export class App {
   private aiSeq = 0
   private lastActivePersist = 0
   private lastListLogged = ''
+  private tzNoteShown = false
+  private briefSeq = 0
   private lastScreenLogged = ''
   private lastConnLogged = ''
   ready = false
@@ -375,7 +378,7 @@ export class App {
       voice: { ...this.voice },
       chat: { turns: this.chatTurns, sending: this.sending, source: this.chatSource, provider: this.aiProvider(), label: this.aiLabel() },
       server: this.server,
-      calendar: { status: calStatus, events: this.calEvents, fetchedAt: this.calFetchedAt, freeSlots: this.slots(), error: this.calError, label: this.calendarLabel() },
+      calendar: { status: calStatus, events: this.calEvents, fetchedAt: this.calFetchedAt, freeSlots: this.slots(), error: this.calError, label: this.calendarLabel(), tzNote: this.calendarConnected() ? tzMismatchNote(this.now(), this.tz, this.calendar.info?.().timeZone ?? null) : null },
       tasks: this.taskViews(save),
       inbox: this.inboxViews(),
       replyTarget: this.replyTarget,
@@ -409,7 +412,9 @@ export class App {
   }
 
   private calendarLabel() {
-    return this.mode === 'demo' ? 'Demo calendar' : 'Google Calendar · primary'
+    if (this.mode === 'demo') return 'Demo calendar'
+    const name = this.calendar.info?.().name
+    return `Google Calendar · ${name ? name.slice(0, 28) : 'primary'}`
   }
 
   private calendarConnected() {
@@ -499,8 +504,9 @@ export class App {
 
   private onGlassesInput(input: GlassesInput) {
     if (!this.built) return
+    if (input.kind === 'menu' && !this.store.state.preferences.onboarded) return
     if (input.kind === 'long_press' && this.voice.state !== 'listening' && this.screen.name !== 'confirm') return void this.startVoice()
-    if (input.kind === 'long_release' && this.voice.state === 'listening') return void this.stopVoice()
+    if (input.kind === 'long_release' && this.voice.state === 'listening') return Date.now() - this.voiceStartedAt > 700 ? void this.stopVoice() : undefined
     void this.handleIntent(resolveInput(this.built, input))
   }
 
@@ -823,6 +829,16 @@ export class App {
     }
     this.emit()
   }
+  private async briefThenAi(base: Omit<Brief, 'at' | 'line' | 'origin' | 'updating'>, local: string, from: 'phone' | 'glasses', ask: () => Promise<{ line: Line; source: 'ai' } | null>) {
+    const seq = ++this.briefSeq
+    const ai = this.aiReady()
+    this.showBrief({ ...base, line: this.cleanLine(local, 'local'), origin: 'local', updating: ai }, from)
+    if (!ai) return
+    const better = await ask()
+    if (this.briefSeq !== seq || !this.brief || this.brief.kind !== base.kind) return
+    this.brief = better ? { ...this.brief, line: better.line, origin: 'ai', updating: false } : { ...this.brief, updating: false }
+    this.emit()
+  }
   openNotesAsk() {
     if (!this.notesReady()) return this.toast('Connect Notion in Camp → Task lists to ask your notes.', 'info')
     this.notesAsk = true
@@ -833,6 +849,7 @@ export class App {
     this.emit()
   }
   closeBrief() {
+    this.briefSeq++
     this.brief = null
     if (this.screen.name === 'brief') this.back()
     else this.emit()
@@ -844,7 +861,7 @@ export class App {
     this.lastAssist = null
     this.emit()
     try {
-      const resp = await this.askAssistant({ mode: 'chat', message: message.slice(0, 500) }, { docs })
+      const resp = await this.askAssistant({ mode: 'chat', message: message.slice(0, 500) }, { docs, silentFail: true, textOnly: task !== 'recap' })
       const la = this.lastAssist as { line: Line; source: 'ai' | 'local' } | null
       return resp && la?.source === 'ai' ? { line: la.line, source: 'ai' } : null
     } finally {
@@ -892,7 +909,6 @@ export class App {
       return this.showBrief({ kind: 'notes', title, line: this.cleanLine(`Nothing in your Notion notes matches “${q}”.`, 'local'), origin: 'local', actions }, from)
     }
     const docs = hits.slice(0, 3).map((h, i) => ({ ref: `N${i + 1}`, kind: 'note' as const, title: h.title.slice(0, 120), text: h.text.slice(0, 1500) }))
-    const ai = await this.aiText(`Answer from my notes: ${q}`, 'notes', docs)
     this.assisting = null
     const kws = keywords(q)
     const best = hits[0]!
@@ -900,7 +916,7 @@ export class App {
     const local = [`From “${best.title}”:`, ...(lines.length ? lines : best.text.split('\n')).slice(0, 2).map((l) => l.replace(/^(# |- )/, '')), hits.length > 1 ? `Also in: ${hits.slice(1).map((h) => h.title).join(', ')}.` : null]
       .filter(Boolean)
       .join('\n')
-    this.showBrief({ kind: 'notes', title, line: ai?.line ?? this.cleanLine(local, 'local'), origin: ai ? 'ai' : 'local', actions }, from)
+    await this.briefThenAi({ kind: 'notes', title, actions }, local, from, () => this.aiText(`Answer from my notes: ${q}`, 'notes', docs))
   }
 
   digestReady(): boolean {
@@ -927,13 +943,12 @@ export class App {
       return this.showBrief({ kind: 'digest', title: 'Channel digest', line: this.cleanLine('Nothing new. Add your bot to a channel (as admin) or a group to see it here.', 'local'), origin: 'local', actions }, from)
     }
     const docs = channels.slice(0, 6).map((c, i) => ({ ref: `C${i + 1}`, kind: 'channel' as const, title: c.title.slice(0, 120), text: c.posts.map((p) => p.text).join('\n').slice(0, 1500) }))
-    const ai = await this.aiText('Digest my channels: one short line per channel with what matters.', 'digest', docs)
     this.assisting = null
     const local = channels
       .slice(0, 3)
       .map((c) => `${c.title}: ${c.posts.length} new · ${shortText(c.posts[0]?.text.split('\n')[0] ?? '', 70)}`)
       .join('\n')
-    this.showBrief({ kind: 'digest', title: 'Channel digest', line: ai?.line ?? this.cleanLine(local, 'local'), origin: ai ? 'ai' : 'local', actions }, from)
+    await this.briefThenAi({ kind: 'digest', title: 'Channel digest', actions }, local, from, () => this.aiText('Digest my channels: one short line per channel with what matters.', 'digest', docs))
   }
 
   private nextEvent() {
@@ -958,11 +973,10 @@ export class App {
 
   async catchUp(from: 'phone' | 'glasses' = 'phone') {
     void this.markTraining('catchup')
-    const ai = await this.aiText('Catch me up: who needs me, what is next and what slipped, in three short lines at most.', 'catch_up')
     const actions: Brief['actions'] = [{ label: 'Plan my day', intent: { type: 'plan_day' } }]
     if (this.inboxConnected()) actions.push({ label: 'Open inbox', intent: { type: 'nav', screen: { name: 'inbox' } } })
     if (this.digestReady()) actions.push({ label: 'Channel digest', intent: { type: 'digest' } })
-    this.showBrief({ kind: 'catch_up', title: 'Catch me up', line: ai?.line ?? this.cleanLine(this.localCatchUp(), 'local'), origin: ai ? 'ai' : 'local', actions }, from)
+    await this.briefThenAi({ kind: 'catch_up', title: 'Catch me up', actions }, this.localCatchUp(), from, () => this.aiText('Catch me up: who needs me, what is next and what slipped, in three short lines at most.', 'catch_up'))
   }
 
   async recapDay(from: 'phone' | 'glasses' = 'phone') {
@@ -974,13 +988,14 @@ export class App {
     const open = prioritizedQuests(save, now)
     const slipped = open.filter((q) => isOverdue(q, now))
     await this.store.mutate((x) => ({ ...x, reminders: { ...x.reminders, lastReviewDay: today } }))
-    const ai = await this.aiText('Recap my day in two short lines (done, slipped). If it helps, propose up to three create_local_quest actions for tomorrow.', 'recap')
     const local = [
       done.length ? `Done today: ${done.slice(0, 3).map((q) => q.title).join(', ')}${done.length > 3 ? ` +${done.length - 3}` : ''} (+${xp} XP).` : 'Nothing finished today. Tomorrow is a fresh page.',
       slipped.length ? `Slipped: ${slipped.slice(0, 2).map((q) => q.title).join(', ')}.` : 'Nothing slipped.',
       open[0] ? `Tomorrow, start with “${open[0].title}”.` : 'Your journal is clear.',
     ].join('\n')
-    this.showBrief({ kind: 'recap', title: 'Recap my day', line: ai?.line ?? this.cleanLine(local, 'local'), origin: ai ? 'ai' : 'local', actions: [{ label: 'Plan tomorrow', intent: { type: 'plan_day' } }] }, from)
+    await this.briefThenAi({ kind: 'recap', title: 'Recap my day', actions: [{ label: 'Plan tomorrow', intent: { type: 'plan_day' } }] }, local, from, () =>
+      this.aiText('Recap my day in two short lines (done, slipped). If it helps, propose up to three create_local_quest actions for tomorrow.', 'recap'),
+    )
   }
 
   private personFor(title: string): InboxItem | undefined {
@@ -1008,12 +1023,13 @@ export class App {
       .filter(Boolean)
       .join('\n')
     const ref = Object.entries(this.lastRefsFor()).find(([, id]) => id === ev.id)?.[0]
-    const ai = await this.aiText(`Prep me for ${ref ?? 'my next meeting'}: what it is, related quests or messages, and one thing to raise, in three short lines.`, 'prep')
     const actions: Brief['actions'] = []
     if (person?.canReply) actions.push({ label: 'Running late', intent: { type: 'running_late', eventId: ev.id } })
     if (this.notesReady()) actions.push({ label: 'Notes for this', intent: { type: 'ask_notes', question: `Notes about ${ev.title.replace(/\s*\(demo\)\s*$/i, '')}` } })
     actions.push({ label: 'Open calendar', intent: { type: 'nav', screen: { name: 'calendar' } } })
-    this.showBrief({ kind: 'prep', title: `Prep · ${ev.title}`, line: ai?.line ?? this.cleanLine(local, 'local'), origin: ai ? 'ai' : 'local', actions }, from)
+    await this.briefThenAi({ kind: 'prep', title: `Prep · ${ev.title}`, actions }, local, from, () =>
+      this.aiText(`Prep me for ${ref ?? 'my next meeting'}: what it is, related quests or messages, and one thing to raise, in three short lines.`, 'prep'),
+    )
   }
   private lastRefsFor(): Record<string, string> {
     const { refs } = buildContext(this.store.state, this.now(), this.tz, { connected: this.calendarConnected(), events: this.calEvents, freeSlots: this.slots(), fetchedAt: this.calFetchedAt }, [], { items: [] })
@@ -1695,6 +1711,11 @@ export class App {
       this.calFetchedAt = now
       this.calError = null
       if (user) this.toast('Calendar refreshed')
+      const tzNote = tzMismatchNote(this.now(), this.tz, this.calendar.info?.().timeZone ?? null)
+      if (tzNote && !this.tzNoteShown) {
+        this.tzNoteShown = true
+        this.toast(tzNote.split('. ')[0] + '. Questling follows this device.', 'info')
+      }
     } catch (e) {
       this.calError = e instanceof ApiError ? e.code : 'calendar_unavailable'
       if (this.calendar.status().state === 'expired') {
@@ -1800,7 +1821,7 @@ export class App {
     return this.store.state.memory.enabled ? [] : this.chatTurns.slice(-6).map((t) => ({ role: t.role, text: t.text ?? (t.line ? persistableText(t.line).text : '') }))
   }
 
-  private async askAssistant(input: { mode: 'chat'; message: string } | { mode: 'voice'; wavBase64: string; durationMs: number; signal?: AbortSignal }, opts: { quiet?: boolean; onRefs?: (r: RefMap) => void; docs?: AiContext['documents'] } = {}): Promise<AiResponse | null> {
+  private async askAssistant(input: { mode: 'chat'; message: string } | { mode: 'voice'; wavBase64: string; durationMs: number; signal?: AbortSignal }, opts: { quiet?: boolean; onRefs?: (r: RefMap) => void; docs?: AiContext['documents']; silentFail?: boolean; textOnly?: boolean } = {}): Promise<AiResponse | null> {
     const save = this.store.state
     if (opts.quiet && !(this.server.reachable && this.server.ai.configured)) return null
     const now = this.now()
@@ -1827,13 +1848,13 @@ export class App {
       const valid = AiRequestSchema.safeParse(body)
       if (valid.success) {
         try {
-          const r = await api.call<{ response: AiResponse; provider?: AiProviderId; routed?: boolean }>(input.mode === 'voice' ? '/api/ai/voice' : '/api/ai/chat', { body: valid.data, timeoutMs: input.mode === 'voice' ? 30_000 : 22_000, signal: input.mode === 'voice' ? input.signal : undefined })
+          const r = await api.call<{ response: AiResponse; provider?: AiProviderId; routed?: boolean }>(input.mode === 'voice' ? '/api/ai/voice' : '/api/ai/chat', { body: valid.data, timeoutMs: input.mode === 'voice' ? 36_000 : 30_000, signal: input.mode === 'voice' ? input.signal : undefined })
           resp = r.response
           source = 'ai'
           answeredBy = r.provider ?? this.aiProvider() ?? undefined
         } catch (e) {
           const code = e instanceof ApiError ? e.code : 'offline'
-          if (opts.quiet) {
+          if (opts.quiet || opts.silentFail) {
             /* background assist: the local version stays on screen */
           } else if (code === 'ai_refused') this.toast(`${this.aiLabel()} said no to that, so here is a simple answer instead`, 'info')
           else if (code !== 'timeout' || input.mode !== 'voice') this.toast(`Can’t reach the AI right now (${friendly(code)}). Simple commands still work.`, 'warn')
@@ -1849,8 +1870,20 @@ export class App {
       this.emit()
       return resp
     }
+    if (resp && input.mode === 'chat' && !opts.textOnly && context.calendar) {
+      const asked = meetingCommand(input.message, context.nowLocal)
+      if (asked) {
+        const check = { save, now, tz: this.tz, refs, events: this.calEvents, calendarConnected: true, calendarLabel: this.calendarLabel(), source: 'ai' as const }
+        const kept = (resp.actions as AiAction[]).some((a) => a.type === 'propose_calendar_event' && (asked.exact ? a.startLocal === asked.startLocal : typeof proposalFromAction(a, check) !== 'string'))
+        if (!kept) {
+          resp = { transcript: null, dialogue: MEETING_LINE, cleanDialogue: null, emotion: 'thinking', intent: 'schedule', actions: [{ type: 'propose_calendar_event', title: asked.title, startLocal: asked.startLocal, durationMinutes: asked.durationMinutes }], memoryCandidates: [], needsClarification: false, droppedActions: 0 }
+          source = 'local'
+          answeredBy = undefined
+        }
+      }
+    }
     if (!resp) {
-      if (input.mode === 'voice') {
+      if (input.mode === 'voice' || opts.silentFail) {
         this.sending = false
         this.emit()
         return null
@@ -1870,7 +1903,7 @@ export class App {
     if (resp.memoryCandidates.length && this.store.state.memory.enabled && this.store.state.memory.generation === memGen) {
       this.pendingMemory = [...this.pendingMemory, ...resp.memoryCandidates.map((m) => ({ id: newId('mem'), kind: m.kind, text: m.text }))].slice(-6)
     }
-    await this.applyActions(resp, refs, input.mode === 'voice' ? 'voice' : 'ai')
+    if (!opts.textOnly) await this.applyActions(resp, refs, input.mode === 'voice' ? 'voice' : source === 'ai' ? 'ai' : 'user')
     this.emit()
     return resp
   }
@@ -1903,6 +1936,10 @@ export class App {
         if (p === 'calendar_not_connected') this.toast('Calendar isn’t connected. Connect it in Camp.', 'warn')
         if (p === 'reply_must_be_clean') this.toast('That reply has words you wouldn’t send as yourself. Try rewording it.', 'warn')
         if (p === 'reply_not_allowed') this.toast('Replies aren’t allowed for that account (read-only access)', 'warn')
+        if (p === 'start_in_past' || p === 'invalid_start' || p === 'start_too_far') {
+          const at = 'startLocal' in a && a.startLocal ? parseLocalDateTime(a.startLocal, this.tz) : null
+          this.toast(p === 'start_in_past' && at !== null ? `${formatDateTime(at, this.tz)} has already passed. Say the day and the time again.` : `Can’t add that: ${friendly(p)}.`, 'warn')
+        }
         continue
       }
       if (p) writes.push(p)

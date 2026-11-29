@@ -9,6 +9,8 @@ export interface ServerConfig {
   allowedOrigins: string[]
   geminiApiKey: string | null
   geminiModel: string
+  geminiFallbackModels: string[]
+  geminiBaseUrl: string | null
   aiDefaultProvider: AiProviderId | null
   openai: { apiKey: string | null; model: string | null; baseUrl: string; transcribeModel: string }
   anthropic: { apiKey: string | null; model: string | null; baseUrl: string }
@@ -58,6 +60,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     allowedOrigins: list(env.ALLOWED_ORIGINS).length ? list(env.ALLOWED_ORIGINS) : [appBaseUrl],
     geminiApiKey: env.GEMINI_API_KEY?.trim() || null,
     geminiModel: env.GEMINI_MODEL?.trim() || 'gemini-3.8-flash',
+    geminiFallbackModels: list(env.GEMINI_FALLBACK_MODELS),
+    geminiBaseUrl: env.GEMINI_BASE_URL?.trim() || null,
     aiDefaultProvider: (AI_PROVIDER_IDS as readonly string[]).includes(env.AI_DEFAULT_PROVIDER?.trim() ?? '') ? (env.AI_DEFAULT_PROVIDER!.trim() as AiProviderId) : null,
     openai: {
       apiKey: env.OPENAI_API_KEY?.trim() || null,

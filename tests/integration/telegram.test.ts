@@ -202,8 +202,8 @@ describe('Telegram capture', () => {
   it('“/quest …” sent to your own bot is a capture, not an inbox message; it stays until the app acknowledges it', async () => {
     const tok = await session()
     const h = await link(tok)
-    tg.message({ chatId: 4242, fromId: 4242, first: 'Pili', text: '/quest Call the bank about the card' })
-    tg.message({ chatId: 4242, fromId: 4242, first: 'Pili', text: 'just chatting' })
+    tg.message({ chatId: 4242, fromId: 4242, first: 'Riley', text: '/quest Call the bank about the card' })
+    tg.message({ chatId: 4242, fromId: 4242, first: 'Riley', text: 'just chatting' })
     const r = await call('/api/messages', { token: tok, link: h })
     expect((r.body.captures as Array<Record<string, unknown>>).map((c) => c.text)).toEqual(['Call the bank about the card'])
     expect((r.body.items as Array<Record<string, unknown>>).map((i) => i.preview)).toEqual(['just chatting'])

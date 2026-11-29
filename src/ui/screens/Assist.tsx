@@ -140,6 +140,7 @@ export function BriefSheet() {
     <Sheet label={b.title} onClose={() => app.closeBrief()}>
       <div className="eyebrow">
         {b.origin === 'ai' ? `${c.name} · ${s.chat.label}` : `${c.name} · quick summary`}
+        {b.updating ? ` · ${c.name} is writing more…` : ''}
         {s.mode === 'demo' ? ' · demo data' : ''}
       </div>
       <h2 style={{ marginTop: 6 }}>{b.title}</h2>

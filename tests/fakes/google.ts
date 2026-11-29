@@ -26,6 +26,8 @@ export class FakeGoogle {
   forceStatus: number | null = null
   grantedScope = 'https://www.googleapis.com/auth/calendar.events.owned'
   lastAuthCodeVerifier: string | null = null
+  calendarTimeZone = 'Europe/Istanbul'
+  calendarSummary = 'someone@example.com'
   private etagN = 1
 
   issueCode(challenge: string): string {
@@ -75,7 +77,7 @@ export class FakeGoogle {
           const max = Date.parse(url.searchParams.get('timeMax')!)
           const items = [...this.events.values()].filter((e) => Date.parse(e.end.dateTime) > min && Date.parse(e.start.dateTime) < max)
           const fields = url.searchParams.get('fields')
-          return send(200, { items: fields ? items.map(({ attendees: _a, description: _d, ...rest }) => rest) : items })
+          return send(200, { timeZone: this.calendarTimeZone, summary: this.calendarSummary, items: fields ? items.map(({ attendees: _a, description: _d, ...rest }) => rest) : items })
         }
         if (req.method === 'POST' && !id) {
           this.insertCalls++

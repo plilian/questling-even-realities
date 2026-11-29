@@ -8,10 +8,10 @@
 <a href="#"><img alt="Even Hub SDK 0.0.16" src="https://img.shields.io/badge/Even_Hub_SDK-0.0.16-3ddc84?style=flat-square"></a>
 <a href="#"><img alt="TypeScript strict" src="https://img.shields.io/badge/TypeScript-strict-3178c6?style=flat-square&logo=typescript&logoColor=white"></a>
 <a href="#"><img alt="React 19" src="https://img.shields.io/badge/React-19-61dafb?style=flat-square&logo=react&logoColor=black"></a>
-<a href="docs/TESTING.md"><img alt="171 tests passing" src="https://img.shields.io/badge/tests-171_passing-e0b964?style=flat-square"></a>
+<a href="docs/TESTING.md"><img alt="197 tests passing" src="https://img.shields.io/badge/tests-197_passing-e0b964?style=flat-square"></a>
 <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-lightgrey?style=flat-square"></a>
 
-**[Watch the demo (2:10)](https://youtu.be/RUX4nEEd9Jo)** · **[Try it in 2 minutes](#try-it-in-2-minutes)** · **[How it works](#how-it-works)** · **[Business model](#business-model)** · **[Hackathon](#built-for-heads-up-2026)**
+**[Watch the demo (2:37)](docs/media/questling-demo.mp4)** · **[Try it in 2 minutes](#try-it-in-2-minutes)** · **[How it works](#how-it-works)** · **[Business model](#business-model)** · **[Hackathon](#built-for-heads-up-2026)**
 
 </div>
 
@@ -52,7 +52,7 @@ Gmail, Slack, Telegram and GitHub in one inbox, sorted by who needs you. Reply w
 
 ### Stay on track
 
-Start a **focus session** from any quest: a countdown on your glasses, non-urgent heads-ups held back (meetings still come through), then *Done*, *+10 min* or *Stop*. *Catch me up* gives you the state of your day in three lines, and the evening **recap** shows what got done and what slipped.
+Start a **focus session** from any quest: a countdown on your glasses, non-urgent heads-ups held back (meetings still come through), then *Done*, *+10 min* or *Stop*. *Catch me up* gives you the state of your day in three lines, and the evening **recap** shows what got done and what slipped. The glasses' own **Menu** button jumps straight to Home, Plan my day, Catch me up, Calendar, Inbox, Talk, your quests or your character from any screen.
 
 <img src="docs/media/feature-focus.png" alt="A focus session on the phone and glasses, and Catch me up on the glasses" width="100%">
 
@@ -170,7 +170,8 @@ flowchart LR
 |---|---|
 | Glasses UI with the Even Hub SDK | **Official Even Hub simulator 0.9.5**: a 25-step scripted run with 0 errors |
 | Phone UI | **33 browser end-to-end checks** |
-| Rules, engine, storage, policies, server | **171 unit and integration tests**, including every integration's API flow |
+| Rules, engine, storage, policies, server | **197 unit and integration tests**, including every integration's API flow |
+| Live run | The [demo video](docs/media/questling-demo.mp4) opens with a real session in the official simulator: a real Google Calendar, Gemini proposing the event, each write confirmed and read back |
 | Your accounts | Connect Google, Slack, Telegram, GitHub, Todoist, Notion and your AI provider in a few minutes ([`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md)) |
 
 Details in [`docs/TESTING.md`](docs/TESTING.md).
@@ -183,7 +184,7 @@ Built for the **Heads Up: Even Realities Hackathon** (Even Realities × TVM Vent
 |---|---|
 | **Usefulness on G2 · 30%** | Glanceable home, proactive heads-ups with *Prep me* and *Running late*, *Plan my day*, *Catch me up*, *Ask my notes*, a channel digest, focus sessions, a triaged inbox. Everything works with swipe and tap; voice is optional |
 | **Read and write · 25%** | Reads Calendar, Gmail, Slack, Telegram (including channels), GitHub, task lists and your Notion pages. Writes calendar blocks, replies, task tick-offs and GitHub mark-read, each one an exact, confirm-first proposal that is verified after it runs |
-| **Technical execution · 20%** | Real SDK containers verified in the official simulator, 171 tests, 33 browser checks, a stateless server with no database |
+| **Technical execution · 20%** | Real SDK containers verified in the official simulator, 197 tests, 33 browser checks, a stateless server with no database |
 | **UX for display and voice · 15%** | 576 × 288 layouts measured with the official font metrics; one idea per screen; tap-only and AI-written quick replies; push-to-talk that never fakes a transcript |
 | **Business potential and safety · 10%** | A subscription for the hosted service and AI, plus Teams and one-time companions ([business model](#business-model)). Local-first with no accounts, least-privilege scopes, tokens only in server memory, confirm-before-write, adult mode behind attestation |
 
@@ -215,7 +216,7 @@ Built for the **Heads Up: Even Realities Hackathon** (Even Realities × TVM Vent
 
 ## Credits and license
 
-- **Artwork:** the companion sprites, scenes, item icons, heroes and parchment UI kit were made for Questling and live in `public/assets/` (imported with `scripts/import_sprites.py` and `scripts/import_ui_assets.py`). The glasses variants and small glyphs are generated by `scripts/gen_art.py`.
+- **Artwork:** the companion sprites, scenes, item icons, heroes and parchment UI kit were made for Questling and live in `public/assets/`. The glasses variants and small glyphs are generated by `scripts/gen_art.py`.
 - **Fonts:** Fraunces and Atkinson Hyperlegible, SIL Open Font License 1.1 (via Fontsource).
 - **Built with** the Even Hub SDK, CLI and simulator, React, Zod, `@google/genai`, Vite, Vitest and ESLint.
 - **License:** [MIT](LICENSE). “Even Realities” and “G2” are trademarks of their owner. Questling is an independent app and not affiliated with Even Realities.

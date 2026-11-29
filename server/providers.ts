@@ -213,7 +213,7 @@ export class OllamaProvider implements AiProvider {
 
 export function buildProviders(cfg: ServerConfig): Map<AiProviderId, AiProvider> {
   const m = new Map<AiProviderId, AiProvider>()
-  if (cfg.geminiApiKey) m.set('gemini', new GeminiProvider(cfg.geminiApiKey, cfg.geminiModel))
+  if (cfg.geminiApiKey) m.set('gemini', new GeminiProvider(cfg.geminiApiKey, cfg.geminiModel, { baseUrl: cfg.geminiBaseUrl, fallbackModels: cfg.geminiFallbackModels }))
   if (cfg.openai.apiKey && cfg.openai.model) m.set('openai', new OpenAICompatProvider({ id: 'openai', apiKey: cfg.openai.apiKey, model: cfg.openai.model, baseUrl: cfg.openai.baseUrl, transcribeModel: cfg.openai.transcribeModel }))
   if (cfg.anthropic.apiKey && cfg.anthropic.model) m.set('anthropic', new AnthropicProvider(cfg.anthropic.apiKey, cfg.anthropic.model, cfg.anthropic.baseUrl))
   if (cfg.openrouter.apiKey && cfg.openrouter.model)

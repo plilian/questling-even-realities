@@ -251,7 +251,7 @@ async function gfetch(cfg: ServerConfig, s: Session, path: string, init: Request
   return r
 }
 
-export async function listEvents(cfg: ServerConfig, s: Session, from: number, to: number): Promise<CalendarEvent[]> {
+export async function listEvents(cfg: ServerConfig, s: Session, from: number, to: number): Promise<{ events: CalendarEvent[]; timeZone: string | null; calendarName: string | null }> {
   if (!(to > from) || to - from > 14 * 86400_000) throw new HttpError(400, 'invalid_window')
   const q = new URLSearchParams({
     timeMin: new Date(from).toISOString(),
@@ -259,11 +259,11 @@ export async function listEvents(cfg: ServerConfig, s: Session, from: number, to
     singleEvents: 'true',
     orderBy: 'startTime',
     maxResults: '100',
-    fields: 'items(id,status,summary,transparency,etag,start,end,extendedProperties/private)',
+    fields: 'timeZone,summary,items(id,status,summary,transparency,etag,start,end,extendedProperties/private)',
   })
   const r = await gfetch(cfg, s, `/calendars/primary/events?${q}`)
   if (!r.ok) throw new HttpError(502, 'calendar_bad_response')
-  const body = z.object({ items: z.array(z.unknown()).default([]) }).safeParse(await r.json().catch(() => null))
+  const body = z.object({ items: z.array(z.unknown()).default([]), timeZone: z.string().max(64).optional().catch(undefined), summary: z.string().max(200).optional().catch(undefined) }).safeParse(await r.json().catch(() => null))
   if (!body.success) throw new HttpError(502, 'calendar_malformed_response')
   const out: CalendarEvent[] = []
   for (const it of body.data.items) {
@@ -272,7 +272,8 @@ export async function listEvents(cfg: ServerConfig, s: Session, from: number, to
     const n = normalize(p.data, 'primary')
     if (n) out.push(n)
   }
-  return out
+  const name = body.data.summary?.trim()
+  return { events: out, timeZone: body.data.timeZone ?? null, calendarName: name && !name.includes('@') ? name.slice(0, 60) : null }
 }
 
 export function eventIdForProposal(proposalId: string): string {

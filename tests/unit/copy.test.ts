@@ -52,4 +52,16 @@ describe('app copy', () => {
     expect(r?.dialogue).toBe('Coffee first, then the slides.')
     expect(r?.replySuggestions).toEqual(['On it, 5 min'])
   })
+
+  it('keeps a model reply that is a little too long or off-list instead of failing it', () => {
+    const long = 'First, grab the budget sheet. ' + 'Then check the numbers with Sam before the sync starts, '.repeat(8)
+    const r = parseAiResponse({ dialogue: long, emotion: 'excited', intent: 'smalltalk', actions: [], memoryCandidates: [{ kind: 'x', text: '' }], needsClarification: 'no' })
+    expect(r).not.toBeNull()
+    expect(r!.dialogue.length).toBeLessThanOrEqual(280)
+    expect(r!.dialogue.startsWith('First, grab the budget sheet.')).toBe(true)
+    expect(r!.emotion).toBe('idle')
+    expect(r!.intent).toBe('chat')
+    expect(r!.memoryCandidates).toEqual([])
+    expect(r!.needsClarification).toBe(false)
+  })
 })

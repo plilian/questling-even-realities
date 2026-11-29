@@ -8,6 +8,8 @@
 - *Plan my day*, *Catch me up*, end-of-day recap, focus sessions with a countdown.
 - Triaged inbox (Gmail, Slack, Telegram, GitHub), tap-only quick replies and AI-written suggestions, every reply confirmed word for word and verified after sending.
 - Quest journal, quest detail, completion celebration, character sheet, push-to-talk voice.
+- The glasses' own Menu button opens Questling shortcuts from any screen.
+- Summaries (Catch me up, Recap, Prep me) appear at once from the facts and switch to the AI's wording when it arrives.
 
 **Phone (WebView)**
 - Four tabs (Today, Quest Journal, Character, Camp) and a conversation sheet with the companion.
@@ -30,5 +32,5 @@
 - AI: Gemini by default; optional OpenAI, Claude (Anthropic), OpenRouter or Ollama. Every action is a validated proposal you confirm.
 
 **Quality**
-- 171 unit/integration tests, 33 browser end-to-end checks, a 25-step scripted run in the official simulator with 0 errors.
+- 192 unit/integration tests, 33 browser end-to-end checks, a 25-step scripted run in the official simulator with 0 errors.
 - Glasses list rows are clipped by UTF-8 bytes to the SDK's 63-byte limit (found in the simulator).

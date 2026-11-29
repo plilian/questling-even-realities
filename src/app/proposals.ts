@@ -1,6 +1,6 @@
 import type { Category, Difficulty, Quest, SaveV1, Skill } from '../shared/schema'
 import { newId } from '../shared/ids'
-import { formatDateTime, formatDuration, formatTime, parseLocalDateTime } from '../shared/time'
+import { addLocalDays, formatDateTime, formatDuration, formatTime, parseLocalDateTime } from '../shared/time'
 import { busyIntervals, type CalendarEvent } from '../shared/calendar'
 import type { AiAction } from '../shared/ai'
 import type { TaskProviderId } from '../shared/tasks'
@@ -178,8 +178,12 @@ export function proposalFromAction(
     }
     case 'propose_calendar_event': {
       if (!ctx.calendarConnected) return 'calendar_not_connected'
-      const start = parse(a.startLocal)
+      let start = parse(a.startLocal)
       if (start === null) return 'invalid_start'
+      if (start < ctx.now - 60_000) {
+        const next = addLocalDays(start, 1, ctx.tz)
+        if (next > ctx.now && next - ctx.now <= 6 * 3600_000) start = next
+      }
       const q = findQuest(a.questRef)
       return calendarCreateProposal({ title: a.title, start, minutes: a.durationMinutes, questId: q?.id }, { now: ctx.now, tz: ctx.tz, revision: rev, events: ctx.events, calendarLabel: ctx.calendarLabel, source: ctx.source })
     }

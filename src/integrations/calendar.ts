@@ -22,12 +22,13 @@ export interface CalendarService {
   readonly mode: 'live' | 'demo'
   status(): CalendarStatus
   listEvents(from: number, to: number): Promise<CalendarEvent[]>
+  info?(): { timeZone: string | null; name: string | null }
   createEvent(input: { proposalId: string; title: string; start: number; end: number; timeZone: string }): Promise<ProviderResult>
   updateEvent(input: { proposalId: string; eventId: string; expectedEtag?: string; start: number; end: number; timeZone: string }): Promise<ProviderResult>
   disconnect(): Promise<{ revoked: boolean }>
 }
 
-const ListResp = z.object({ events: z.array(CalendarEventSchema), fetchedAt: z.number() })
+const ListResp = z.object({ events: z.array(CalendarEventSchema), fetchedAt: z.number(), timeZone: z.string().max(64).nullable().optional().catch(null), calendarName: z.string().max(60).nullable().optional().catch(null) })
 const WriteResp = z.object({ event: CalendarEventSchema, verified: z.literal(true), reconciled: z.boolean() })
 
 export class LiveCalendar implements CalendarService {
@@ -105,11 +106,17 @@ export class LiveCalendar implements CalendarService {
     throw e
   }
 
+  private calInfo: { timeZone: string | null; name: string | null } = { timeZone: null, name: null }
+  info() {
+    return this.calInfo
+  }
+
   async listEvents(from: number, to: number): Promise<CalendarEvent[]> {
     try {
       const r = await this.api.call<unknown>(`/api/calendar/events?from=${from}&to=${to}`, { headers: this.headers() })
       const p = ListResp.safeParse(r)
       if (!p.success) throw new ApiError(502, 'malformed_response')
+      this.calInfo = { timeZone: p.data.timeZone ?? null, name: p.data.calendarName ?? null }
       return p.data.events
     } catch (e) {
       return this.handleError(e)

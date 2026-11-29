@@ -173,3 +173,16 @@ export function formatDuration(minutes: number): string {
   const m = minutes % 60
   return m ? `${h}h ${m}m` : `${h}h`
 }
+
+export function tzCity(tz: string): string {
+  return (tz.split('/').pop() ?? tz).replace(/_/g, ' ')
+}
+
+export function tzMismatchNote(now: number, deviceTz: string, calendarTz: string | null): string | null {
+  if (!calendarTz || !isValidTimezone(calendarTz) || calendarTz === deviceTz) return null
+  const diffMin = Math.round((tzOffsetMs(now, calendarTz) - tzOffsetMs(now, deviceTz)) / 60_000)
+  if (!diffMin) return null
+  const abs = Math.abs(diffMin)
+  const amount = abs % 60 === 0 ? `${abs / 60} h` : abs < 60 ? `${abs} min` : `${Math.floor(abs / 60)} h ${abs % 60} min`
+  return `Your Google Calendar is set to ${tzCity(calendarTz)} time, so it shows every event ${amount} ${diffMin > 0 ? 'later' : 'earlier'} than this ${tzCity(deviceTz)} clock. Questling follows this device. To line them up, change the time zone in Google Calendar’s settings.`
+}

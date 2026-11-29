@@ -96,8 +96,13 @@ export function Settings({ preview }: { preview: PreviewDevice | null }) {
             <p className="small" style={{ marginTop: 0 }}>
               Connected to {s.calendar.label}. Access ends {formatDateTime(cal.expiresAt, s.tz)} (then reconnect). Last refresh {s.calendar.fetchedAt ? formatRelative(s.calendar.fetchedAt, s.now) : 'never'}.
             </p>
+            {s.calendar.tzNote && (
+              <p className="small" style={{ color: 'var(--warn)' }}>
+                {s.calendar.tzNote}
+              </p>
+            )}
             <div className="tiny muted" style={{ marginBottom: 10 }}>
-              Granted: calendar.events.owned
+              Questling can only see and change events on calendars you own.
             </div>
             <div className="grid2">
               <button type="button" className="btn" onClick={() => void app.refreshCalendar(true)}>

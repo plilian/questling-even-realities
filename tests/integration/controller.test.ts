@@ -6,6 +6,7 @@ import { FakeDevice } from '../fakes/device'
 import { MemoryKV } from '../../src/storage/kv'
 import { validatePage } from '../../src/glasses/page'
 import type { GlassesScreen } from '../../src/glasses/screens'
+import { localTimezone, parseLocalDateTime, toLocalInput } from '../../src/shared/time'
 
 type Handler = (url: string, init?: RequestInit) => Promise<Response> | Response
 let handler: Handler
@@ -613,7 +614,8 @@ describe('— the assistant layer (training, catch-up, focus, prep, running late
           return json({ ok: true, response: { ...base, dialogue: 'Sorted.', triage: [{ messageRef: mira, label: 'reply' }, { messageRef: sky, label: 'fyi' }] } })
         }
         if (/Summarize/.test(b.message)) return json({ ok: true, response: { ...base, dialogue: 'Mira asks if the 1:1 at 12:30 still stands; 1pm also works.' } })
-        if (/Catch me up/.test(b.message)) return json({ ok: true, response: { ...base, intent: 'catch_up', dialogue: 'Mira and Sam need you. Design review in 14 min. The invoice slipped.' } })
+        if (/Catch me up/.test(b.message))
+          return json({ ok: true, response: { ...base, intent: 'catch_up', dialogue: 'Mira and Sam need you. Design review in 14 min. The invoice slipped.', actions: [{ type: 'create_local_quest', title: 'Sneaky quest', category: 'work', difficulty: 'normal', estimatedMinutes: 30 }] } })
         if (/Brief me/.test(b.message)) return json({ ok: true, response: { ...base, intent: 'briefing', dialogue: 'Invoice first, then the design review with Alex. Mira is waiting.' } })
         return json({ ok: true, response: { ...base, dialogue: 'OK.' } })
       }),
@@ -625,9 +627,18 @@ describe('— the assistant layer (training, catch-up, focus, prep, running late
     expect(app.getSnapshot().messageNotes['telegram:5550001:41']!.line.text).toMatch(/1:1 at 12:30/)
     expect(app.getSnapshot().triage['telegram:5550001:41']).toBe('reply')
     expect(app.getSnapshot().triage['gmail:demo-g2']).toBe('fyi')
+    const seen: string[] = []
+    const off = app.subscribe(() => {
+      const b = app.getSnapshot().brief
+      if (b?.kind === 'catch_up') seen.push(`${b.origin}${b.updating ? ' (updating)' : ''}`)
+    })
     await app.catchUp()
-    expect(app.getSnapshot().brief).toMatchObject({ origin: 'ai' })
+    off()
+    expect(seen[0]).toBe('local (updating)')
+    expect(seen.at(-1)).toBe('ai')
+    expect(app.getSnapshot().brief).toMatchObject({ origin: 'ai', updating: false })
     expect(app.getSnapshot().brief!.line.text).toMatch(/Mira and Sam need you/)
+    expect(app.getSnapshot().proposal).toBeNull()
     expect(bodies.some((m) => /Triage/.test(m))).toBe(true)
     app.dispose()
   })
@@ -738,5 +749,71 @@ describe('— Ask my notes (Notion) and the Telegram channel digest', () => {
     await app.channelDigest()
     expect(app.getSnapshot().toasts.some((t) => /Connect Telegram/.test(t.text))).toBe(true)
     app.dispose()
+  })
+})
+
+describe('a meeting asked for in plain words is made at the time that was said', () => {
+  const tz = localTimezone()
+  const tomorrow = () => toLocalInput(Date.now() + 86_400_000, tz).slice(0, 10)
+  const reply = (dialogue: string, actions: unknown[] = [], needsClarification = false) =>
+    json({ ok: true, response: { transcript: null, dialogue, cleanDialogue: null, emotion: 'thinking', intent: 'schedule', actions, memoryCandidates: [], needsClarification, droppedActions: 0 } })
+  async function demo(ai: () => Response) {
+    handler = aiOnline((url) => (url.endsWith('/api/ai/chat') ? ai() : json({ ok: false }, 404)))
+    const app = new App()
+    await app.boot(new FakeDevice(), { forceDemo: true, resetDemo: true })
+    await app.refreshServer()
+    await new Promise((r) => setTimeout(r, 20))
+    return app
+  }
+  const lastSaid = (app: App) => {
+    const turns = app.getSnapshot().chat.turns
+    const t = turns[turns.length - 1]!
+    return t.line ? app.finalize(t.line, 'optimist').text : (t.text ?? '')
+  }
+  const ask = 'Put a 30 minute meeting called "Budget sync with Sam" on my calendar tomorrow at 10:15.'
+
+  it('the AI calls the time gone and proposes nothing: the event is still offered, at that time', async () => {
+    const app = await demo(() => reply('That time has already passed. Pick another one?'))
+    await app.sendChat(ask)
+    const p = app.getSnapshot().proposal!
+    expect(p.params).toMatchObject({ kind: 'calendar_create', title: 'Budget sync with Sam', start: parseLocalDateTime(`${tomorrow()}T10:15`, tz) })
+    expect(p.status).toBe('pending')
+    expect(lastSaid(app)).not.toMatch(/passed/)
+    expect(lastSaid(app)).toMatch(/Check it before I add it/)
+    app.dispose()
+  })
+
+  it('the AI asks back, or moves it into a free slot: the time that was said wins', async () => {
+    const asked = await demo(() => reply('Today or tomorrow?', [], true))
+    await asked.sendChat(ask)
+    expect(asked.getSnapshot().proposal!.params).toMatchObject({ kind: 'calendar_create', start: parseLocalDateTime(`${tomorrow()}T10:15`, tz) })
+    asked.dispose()
+    const moved = await demo(() => reply('Lined up for the morning.', [{ type: 'propose_calendar_event', title: 'Budget sync with Sam', startLocal: `${tomorrow()}T08:00`, durationMinutes: 30 }]))
+    await moved.sendChat(ask)
+    expect(moved.getSnapshot().proposal!.params).toMatchObject({ kind: 'calendar_create', start: parseLocalDateTime(`${tomorrow()}T10:15`, tz) })
+    moved.dispose()
+  })
+
+  it('the AI proposes exactly that time: its answer is kept as it is', async () => {
+    const app = await demo(() => reply('Budget sync, tomorrow 10:15. Look it over.', [{ type: 'propose_calendar_event', title: 'Budget sync with Sam', startLocal: `${tomorrow()}T10:15`, durationMinutes: 30 }]))
+    await app.sendChat(ask)
+    const p = app.getSnapshot().proposal!
+    expect(p.source).toBe('ai')
+    expect(p.params).toMatchObject({ kind: 'calendar_create', start: parseLocalDateTime(`${tomorrow()}T10:15`, tz) })
+    expect(lastSaid(app)).toMatch(/Look it over/)
+    app.dispose()
+  })
+
+  it('a day this small reader does not know is left to the AI, and a time already gone is said out loud', async () => {
+    const app = await demo(() => reply('Which Friday do you mean?', [], true))
+    await app.sendChat('Schedule a call named Dentist next Friday at 10:00')
+    expect(app.getSnapshot().proposal).toBeNull()
+    expect(lastSaid(app)).toMatch(/Which Friday/)
+    app.dispose()
+    const gone = await demo(() => reply('Done thinking.', [{ type: 'propose_calendar_event', title: 'Old news', startLocal: '2026-01-05T09:00', durationMinutes: 30 }]))
+    await gone.sendChat('line up the thing we talked about')
+    expect(gone.getSnapshot().proposal).toBeNull()
+    expect(gone.getSnapshot().toasts.some((t) => /has already passed/.test(t.text))).toBe(true)
+    gone.dispose()
   })
 })

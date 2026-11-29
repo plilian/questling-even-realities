@@ -256,13 +256,14 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
       if (!pick.ok) throw new HttpError(pick.error === 'provider_not_configured' ? 400 : 503, pick.error)
       if (!rt.budget.take()) throw new HttpError(429, 'daily_budget_exhausted')
       const ctrl = new AbortController()
-      const timer = setTimeout(() => ctrl.abort(), body.mode === 'voice' ? 25_000 : 18_000)
+      const timer = setTimeout(() => ctrl.abort(), body.mode === 'voice' ? 32_000 : 26_000)
       try {
         const r = await pick.provider.generate(body, ctrl.signal)
         if (!r.ok) {
           const status = r.error === 'rate_limited' ? 429 : r.error === 'timeout' ? 504 : r.error === 'refused' ? 422 : 502
           throw new HttpError(status, `ai_${r.error}`)
         }
+        devNote(body.context.nowLocal, r.response)
         return json(res, 200, { ok: true, response: r.response, provider: pick.provider.id, model: pick.provider.model, routed: pick.routed })
       } finally {
         clearTimeout(timer)
@@ -283,8 +284,8 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
       const s = getSession(calHandle)
       const from = Number(url.searchParams.get('from'))
       const to = Number(url.searchParams.get('to'))
-      const events = await listEvents(cfg, s, from, to)
-      return json(res, 200, { ok: true, events, fetchedAt: Date.now() })
+      const listed = await listEvents(cfg, s, from, to)
+      return json(res, 200, { ok: true, ...listed, fetchedAt: Date.now() })
     }
     if (req.method === 'POST' && path === '/api/calendar/events') {
       const s = getSession(calHandle)
@@ -374,4 +375,14 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
   } finally {
     logRequest(req.method ?? '?', path, res.statusCode, Date.now() - started)
   }
+}
+
+function devNote(nowLocal: string, r: { actions: unknown[]; needsClarification: boolean }) {
+  if (process.env.NODE_ENV === 'production' || process.env.NODE_ENV === 'test') return
+  const parts = r.actions.map((a) => {
+    const x = a as { type?: string; startLocal?: string | null; deadlineLocal?: string | null }
+    const when = x.startLocal ?? x.deadlineLocal
+    return when ? `${x.type} ${when}` : String(x.type)
+  })
+  console.warn(`[ai] at ${nowLocal}: ${parts.length ? parts.join(', ') : 'no action'}${r.needsClarification ? ' (asked back)' : ''}`)
 }

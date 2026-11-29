@@ -207,6 +207,15 @@ describe('Calendar link flow and actions (contract fake)', () => {
     expect(events[0]!.title).toBe('Design review')
     expect(JSON.stringify(events)).not.toContain('secret notes')
     expect(JSON.stringify(events)).not.toContain('x@y.z')
+    expect(r.body.timeZone).toBe('Europe/Istanbul')
+    expect(r.body.calendarName).toBeNull()
+    google.calendarTimeZone = 'Asia/Tehran'
+    google.calendarSummary = 'Rowan Lee'
+    const named = await call(`/api/calendar/events?from=${NOW}&to=${NOW + 86400_000}`, { token: t, cal })
+    expect(named.body.timeZone).toBe('Asia/Tehran')
+    expect(named.body.calendarName).toBe('Rowan Lee')
+    google.calendarTimeZone = 'Europe/Istanbul'
+    google.calendarSummary = 'someone@example.com'
   })
 
   it('wrong poll secret cannot redeem someone else\'s link', async () => {

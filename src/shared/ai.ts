@@ -74,15 +74,25 @@ export const AI_INTENTS = ['chat', 'briefing', 'quest_create', 'goal_breakdown',
 export const TRIAGE_LABELS = ['reply', 'later', 'fyi'] as const
 export type TriageLabel = (typeof TRIAGE_LABELS)[number]
 
+export function clipText(text: string, max: number): string {
+  const t = text.trim()
+  if (t.length <= max) return t
+  const cut = t.slice(0, max - 1)
+  const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('! '), cut.lastIndexOf('? '))
+  if (end > max * 0.5) return cut.slice(0, end + 1)
+  return `${cut.replace(/\s+\S*$/, '')}…`
+}
+const clipped = (n: number) => z.preprocess((v) => (typeof v === 'string' ? clipText(v, n) : v), shortText(n))
+
 export const AiResponseSchema = z.object({
-  transcript: z.string().max(600).nullable().optional(),
-  dialogue: shortText(280),
-  cleanDialogue: z.string().max(280).nullable().optional(),
-  emotion: z.enum(EMOTIONS),
-  intent: z.enum(AI_INTENTS),
-  actions: z.array(z.unknown()).max(6).default([]),
-  memoryCandidates: z.array(z.object({ kind: z.enum(['goal', 'preference', 'fact']), text: shortText(160) })).max(3).default([]),
-  needsClarification: z.boolean().default(false),
+  transcript: z.preprocess((v) => (typeof v === 'string' ? clipText(v, 600) : v), z.string().max(600).nullable().optional()),
+  dialogue: clipped(280),
+  cleanDialogue: z.preprocess((v) => (typeof v === 'string' ? clipText(v, 280) : v), z.string().max(280).nullable().optional()).catch(null),
+  emotion: z.enum(EMOTIONS).catch('idle'),
+  intent: z.enum(AI_INTENTS).catch('chat'),
+  actions: z.array(z.unknown()).max(6).catch([]).default([]),
+  memoryCandidates: z.array(z.object({ kind: z.enum(['goal', 'preference', 'fact']), text: shortText(160) })).max(3).catch([]).default([]),
+  needsClarification: z.boolean().catch(false).default(false),
   replySuggestions: z.array(shortText(140)).max(3).catch([]).default([]),
   triage: z.array(z.object({ messageRef: mref, label: z.enum(TRIAGE_LABELS) })).max(8).catch([]).default([]),
 })
